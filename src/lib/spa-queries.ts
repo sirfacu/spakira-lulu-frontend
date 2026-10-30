@@ -356,18 +356,28 @@ export type Sale = {
   payment_method_label?: string | null;
   payment_evidence_url?: string | null;
   payment_commission?: number;
+  payment_client_surcharge?: number;
   owners?: Owner | null;
   staff?: Staff | null;
 };
+
+export type ClientChargeKind = "percent" | "fixed";
 
 export type PaymentMethod = {
   id: string;
   code: string;
   label: string;
   require_evidence: boolean;
+  /** Tarifa del medio (% y/o fijo). */
   charges_commission: boolean;
   commission_percent: number;
   commission_fixed: number;
+  /** Cargo adicional al cliente (si off, la tarifa entra como costo). */
+  client_charge_enabled?: boolean;
+  client_charge_kind?: ClientChargeKind;
+  client_charge_value?: number;
+  /** Alias legacy de client_charge_enabled. */
+  commission_pass_to_client?: boolean;
   active: boolean;
   sort_order: number;
 };
@@ -768,6 +778,10 @@ export async function createPaymentMethod(input: {
   charges_commission?: boolean;
   commission_percent?: number;
   commission_fixed?: number;
+  client_charge_enabled?: boolean;
+  client_charge_kind?: ClientChargeKind;
+  client_charge_value?: number;
+  commission_pass_to_client?: boolean;
   active?: boolean;
   sort_order?: number;
 }) {
@@ -782,11 +796,53 @@ export async function patchPaymentMethod(
     charges_commission?: boolean;
     commission_percent?: number;
     commission_fixed?: number;
+    client_charge_enabled?: boolean;
+    client_charge_kind?: ClientChargeKind;
+    client_charge_value?: number;
+    commission_pass_to_client?: boolean;
     active?: boolean;
     sort_order?: number;
   },
 ) {
   return api<PaymentMethod>(`/payment-methods/${id}`, { method: "PATCH", body: input });
+}
+
+export async function createBoldPaymentLink(input: {
+  amount: number;
+  description?: string;
+  reference?: string;
+  appointment_id?: string;
+  sale_id?: string;
+}) {
+  return api<{
+    url: string;
+    payment_link: string;
+    reference: string;
+    amount: number;
+  }>("/payments/bold/payment-link", { method: "POST", body: input });
+}
+
+export async function fetchBoldPaymentStatus() {
+  return api<{
+    checkout_configured: boolean;
+    pos_configured: boolean;
+    env: string;
+    confirm_modes?: Record<string, string>;
+  }>("/payments/bold/status");
+}
+
+export async function fetchBoldPaymentLink(linkId: string) {
+  return api<{
+    payment_link: string;
+    status: string;
+    total: number | null;
+    reference: string | null;
+    transaction_id: string | null;
+    payment_method: string | null;
+    is_sandbox: boolean | null;
+    paid: boolean;
+    process_result?: string | null;
+  }>(`/payments/bold/payment-link/${encodeURIComponent(linkId)}`);
 }
 
 export async function deletePaymentMethod(id: string) {
@@ -1925,6 +1981,19 @@ export const materialRolesQuery = {
   queryFn: () => api<MaterialRole[]>("/material-roles"),
 };
 
+export type BreedPriceQuote = {
+  breed_id: string;
+  breed_name: string;
+  species: string;
+  price_min: number;
+  price_max: number | null;
+};
+
+export const breedPriceQuotesQuery = queryOptions({
+  queryKey: ["breed-price-quotes"],
+  queryFn: () => api<BreedPriceQuote[]>("/breed-price-quotes"),
+});
+
 export const breedBathProfilesQuery = {
   queryKey: ["breed-bath-profiles"],
   queryFn: () => api<BreedBathProfile[]>("/breed-bath-profiles"),
@@ -2677,12 +2746,16 @@ export type MonthFinanceSummary = {
   operating_result: number;
   payment_commissions?: {
     total: number;
+    client_surcharge_total?: number;
+    channel_margin?: number;
     by_method: {
       code: string;
       label: string;
       sales_count: number;
       charged: number;
       commission: number;
+      client_surcharge?: number;
+      channel_margin?: number;
     }[];
   };
   indicators: {
@@ -2697,6 +2770,8 @@ export type MonthFinanceSummary = {
     adicionales_cost: number;
     fijos: number;
     medios?: number;
+    canales_cargo_cliente?: number;
+    canales_margen?: number;
   };
 };
 
