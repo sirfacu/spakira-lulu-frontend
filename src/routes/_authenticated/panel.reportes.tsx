@@ -22,12 +22,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
-  salesQuery,
-  appointmentsQuery,
   petsQuery,
   ownersQuery,
   serviceMarginsQuery,
   monthFinanceQuery,
+  monthClosesQuery,
+  monthCloseStatusQuery,
+  closeFinanceMonth,
+  downloadMonthFinancePdf,
   fixedCostsQuery,
   createFixedCostEntry,
   updateFixedCostEntry,
@@ -54,7 +56,7 @@ import {
   Package,
 } from "lucide-react";
 import { requirePathAccess } from "@/lib/route-access";
-import { isActiveSale, permissionsFor } from "@/lib/roles";
+import { permissionsFor } from "@/lib/roles";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
@@ -151,10 +153,17 @@ function Reportes() {
           <TabsTrigger value="mes" disabled={!canFinance}>
             Resultado del mes
           </TabsTrigger>
+          <TabsTrigger value="cierre" disabled={!canFinance}>
+            Cierre
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="resumen" className="space-y-6">
-          <ResumenTab canFinance={canFinance} locationId={scopedLocationId} />
+          <ResumenTab
+            canFinance={canFinance}
+            yearMonth={yearMonth}
+            locationId={scopedLocationId}
+          />
         </TabsContent>
         <TabsContent value="margen" className="space-y-6">
           {canFinance ? (
@@ -177,6 +186,11 @@ function Reportes() {
         <TabsContent value="mes" className="space-y-6">
           {canFinance ? <MesTab yearMonth={yearMonth} locationId={scopedLocationId} /> : null}
         </TabsContent>
+        <TabsContent value="cierre" className="space-y-6">
+          {canFinance ? (
+            <CierreTab yearMonth={yearMonth} locationId={scopedLocationId} />
+          ) : null}
+        </TabsContent>
       </Tabs>
     </AppShell>
   );
@@ -184,76 +198,90 @@ function Reportes() {
 
 function ResumenTab({
   canFinance,
+  yearMonth,
   locationId,
 }: {
   canFinance: boolean;
+  yearMonth: string;
   locationId: string | null;
 }) {
-  const sales = useQuery({
-    ...salesQuery,
+  const range = useMemo(() => monthStartEnd(yearMonth), [yearMonth]);
+  const monthQ = useQuery({
+    ...monthFinanceQuery(yearMonth, locationId),
     enabled: canFinance,
   });
-  const appts = useQuery(appointmentsQuery);
+  const marginsQ = useQuery({
+    ...serviceMarginsQuery(range.from, range.to, locationId),
+    enabled: canFinance,
+  });
   const pets = useQuery(petsQuery);
   const owners = useQuery(ownersQuery);
 
-  const all = (sales.data ?? []).filter(
-    (s) => isActiveSale(s.status) && (!locationId || s.location_id === locationId),
-  );
-  const trend = Array.from({ length: 14 }).map((_, idx) => {
-    const d = new Date();
-    d.setDate(d.getDate() - (13 - idx));
-    const key = dayKey(d);
-    return {
-      day: shortDate(d.toISOString()),
-      total: all
-        .filter((s) => dayKey(new Date(s.sold_at)) === key)
-        .reduce((a, s) => a + Number(s.total), 0),
-    };
-  });
+  const salesTotal = Number(monthQ.data?.sales?.total ?? 0);
+  const apptCount = Number(marginsQ.data?.summary?.appointments ?? 0);
 
-  const scopedAppts = (appts.data ?? []).filter(
-    (a) => !locationId || a.location_id === locationId,
-  );
-  const byService = new Map<string, number>();
-  for (const a of scopedAppts) {
-    const n = a.services?.name ?? "Otro";
-    byService.set(n, (byService.get(n) ?? 0) + Number(a.price));
-  }
-  const pie = [...byService.entries()].map(([name, value]) => ({ name, value })).slice(0, 5);
+  const trend = useMemo(() => {
+    const lines = marginsQ.data?.lines ?? [];
+    const byDay = new Map<string, number>();
+    for (const line of lines) {
+      const iso = line.starts_at || line.closed_at;
+      if (!iso) continue;
+      const key = dayKey(new Date(iso));
+      byDay.set(key, (byDay.get(key) ?? 0) + Number(line.revenue || 0));
+    }
+    const days: { day: string; total: number }[] = [];
+    const cursor = new Date(`${range.from}T12:00:00`);
+    const end = new Date(`${range.to}T12:00:00`);
+    while (cursor <= end) {
+      const key = dayKey(cursor);
+      days.push({
+        day: shortDate(cursor.toISOString()),
+        total: byDay.get(key) ?? 0,
+      });
+      cursor.setDate(cursor.getDate() + 1);
+    }
+    return days;
+  }, [marginsQ.data?.lines, range.from, range.to]);
+
+  const pie = useMemo(() => {
+    return (marginsQ.data?.by_service ?? [])
+      .map((s) => ({ name: s.service_name, value: Number(s.revenue || 0) }))
+      .filter((s) => s.value > 0)
+      .slice(0, 5);
+  }, [marginsQ.data?.by_service]);
 
   return (
     <>
       <p className="text-xs text-muted-foreground">
-        Vista rápida de actividad. El <strong className="font-medium text-foreground">margen</strong>{" "}
-        (cobrado − insumos − comisión del groomer) y los{" "}
-        <strong className="font-medium text-foreground">gastos fijos del mes</strong> están en las
-        otras pestañas.
+        Vista del mes seleccionado (citas por día de agenda). El{" "}
+        <strong className="font-medium text-foreground">margen</strong> y los{" "}
+        <strong className="font-medium text-foreground">gastos fijos</strong> están en las otras
+        pestañas. Mascotas y clientes son totales del spa, no del mes.
       </p>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           icon={DollarSign}
-          label="Ingresos ventas"
-          value={canFinance ? cop(all.reduce((a, s) => a + Number(s.total), 0)) : "—"}
+          label={`Ingresos ${yearMonth}`}
+          value={canFinance ? (monthQ.isLoading ? "…" : cop(salesTotal)) : "—"}
           tone="accent"
         />
         <StatCard
           icon={CalendarCheck}
-          label="Citas registradas"
-          value={scopedAppts.length}
+          label={`Citas finalizadas ${yearMonth}`}
+          value={canFinance ? (marginsQ.isLoading ? "…" : apptCount) : "—"}
           tone="primary"
         />
-        <StatCard icon={Dog} label="Mascotas activas" value={(pets.data ?? []).length} tone="mint" />
-        <StatCard icon={Users} label="Clientes" value={(owners.data ?? []).length} tone="gold" />
+        <StatCard icon={Dog} label="Mascotas (total)" value={(pets.data ?? []).length} tone="mint" />
+        <StatCard icon={Users} label="Clientes (total)" value={(owners.data ?? []).length} tone="gold" />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
-        <SectionCard title="Ingresos por fecha de cierre (14 días)">
+        <SectionCard title={`Ingresos por día de agenda (${yearMonth})`}>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={trend}>
                 <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
-                <XAxis dataKey="day" tick={{ fontSize: 11 }} />
+                <XAxis dataKey="day" tick={{ fontSize: 11 }} interval="preserveStartEnd" />
                 <YAxis tick={{ fontSize: 11 }} />
                 <Tooltip formatter={(v) => cop(Number(v))} />
                 <Line type="monotone" dataKey="total" stroke="var(--primary)" strokeWidth={2} />
@@ -261,19 +289,25 @@ function ResumenTab({
             </ResponsiveContainer>
           </div>
         </SectionCard>
-        <SectionCard title="Ingresos por servicio (agenda)">
+        <SectionCard title={`Ingresos por servicio (${yearMonth})`}>
           <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie data={pie} dataKey="value" nameKey="name" outerRadius={80} label>
-                  {pie.map((_, i) => (
-                    <Cell key={i} fill={COLORS[i % COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip formatter={(v) => cop(Number(v))} />
-                <Legend />
-              </PieChart>
-            </ResponsiveContainer>
+            {pie.length === 0 ? (
+              <p className="flex h-full items-center justify-center text-sm text-muted-foreground">
+                Sin citas finalizadas en este mes.
+              </p>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie data={pie} dataKey="value" nameKey="name" outerRadius={80} label>
+                    {pie.map((_, i) => (
+                      <Cell key={i} fill={COLORS[i % COLORS.length]} />
+                    ))}
+                  </Pie>
+                  <Tooltip formatter={(v) => cop(Number(v))} />
+                  <Legend />
+                </PieChart>
+              </ResponsiveContainer>
+            )}
           </div>
         </SectionCard>
       </div>
@@ -404,9 +438,9 @@ function MargenTab({
                   onClick={() => setSelected(line)}
                 >
                   <td className="py-2 pr-3 whitespace-nowrap text-xs text-muted-foreground">
-                    {line.closed_at ? shortDate(line.closed_at) : line.starts_at ? shortDate(line.starts_at) : "—"}
-                    {line.starts_at ? (
-                      <span className="block text-[10px]">agenda {shortDate(line.starts_at)}</span>
+                    {line.starts_at ? shortDate(line.starts_at) : "—"}
+                    {line.closed_at ? (
+                      <span className="block text-[10px]">cierre {shortDate(line.closed_at)}</span>
                     ) : null}
                   </td>
                   <td className="py-2 pr-3">{line.service_name}</td>
@@ -588,6 +622,8 @@ function FijosTab({
 }) {
   const qc = useQueryClient();
   const q = useQuery(fixedCostsQuery(yearMonth));
+  const closeQ = useQuery(monthCloseStatusQuery(yearMonth));
+  const monthClosed = !!closeQ.data?.closed;
   const staffQ = useQuery(staffQuery);
   const [draft, setDraft] = useState({ label: "", amount: "" });
 
@@ -659,6 +695,12 @@ function FijosTab({
         Cada gasto es de una sede o de toda la instalación. En un local, el resultado
         resta solo los de esa sede.
       </p>
+      {monthClosed ? (
+        <p className="rounded-2xl border border-border bg-secondary/40 px-4 py-3 text-sm text-muted-foreground">
+          Este mes está <strong className="text-foreground">cerrado</strong>. Los gastos quedan
+          en solo lectura.
+        </p>
+      ) : null}
       {locationId ? (
         <p className="rounded-2xl border border-border bg-secondary/40 px-4 py-3 text-sm text-muted-foreground">
           Los que dicen «Toda la instalación» no entran en este local. Asignalos a la sede
@@ -683,6 +725,7 @@ function FijosTab({
               onSave={(next) => saveMut.mutate(next)}
               onDelete={() => delMut.mutate(entry.id)}
               busy={saveMut.isPending || delMut.isPending}
+              readOnly={monthClosed}
             />
           ))}
           {!visible.length && !q.isLoading ? (
@@ -695,6 +738,7 @@ function FijosTab({
             className="h-10 rounded-xl"
             placeholder="Nombre (ej. Arriendo local)"
             value={draft.label}
+            disabled={monthClosed}
             onChange={(e) => setDraft((d) => ({ ...d, label: e.target.value }))}
           />
           <Input
@@ -703,12 +747,13 @@ function FijosTab({
             min={0}
             placeholder="Monto"
             value={draft.amount}
+            disabled={monthClosed}
             onChange={(e) => setDraft((d) => ({ ...d, amount: e.target.value }))}
           />
           <Button
             type="button"
             className="h-10 rounded-xl"
-            disabled={!draft.label.trim() || createMut.isPending}
+            disabled={monthClosed || !draft.label.trim() || createMut.isPending}
             onClick={() => createMut.mutate()}
           >
             <Plus className="mr-1 h-4 w-4" />
@@ -726,12 +771,14 @@ function FixedCostRow({
   onSave,
   onDelete,
   busy,
+  readOnly = false,
 }: {
   entry: FixedCostEntry;
   locations: { id: string; name: string }[];
   onSave: (e: FixedCostEntry) => void;
   onDelete: () => void;
   busy: boolean;
+  readOnly?: boolean;
 }) {
   const [amount, setAmount] = useState(String(entry.amount));
   const [label, setLabel] = useState(entry.label);
@@ -741,8 +788,10 @@ function FixedCostRow({
       <Input
         className="h-9 min-w-[10rem] flex-1 rounded-lg"
         value={label}
+        disabled={readOnly || busy}
         onChange={(e) => setLabel(e.target.value)}
         onBlur={() => {
+          if (readOnly) return;
           if (label.trim() && label !== entry.label) {
             onSave({ ...entry, label: label.trim() });
           }
@@ -753,8 +802,10 @@ function FixedCostRow({
         type="number"
         min={0}
         value={amount}
+        disabled={readOnly || busy}
         onChange={(e) => setAmount(e.target.value)}
         onBlur={() => {
+          if (readOnly) return;
           const n = Math.max(0, Number(amount) || 0);
           if (n !== entry.amount) onSave({ ...entry, amount: n });
         }}
@@ -762,7 +813,7 @@ function FixedCostRow({
       <select
         className="h-9 max-w-[11rem] rounded-lg border border-input bg-background px-2 text-sm"
         value={entry.location_id || ""}
-        disabled={busy}
+        disabled={readOnly || busy}
         aria-label="Sede del gasto"
         onChange={(e) => onSave({ ...entry, label: label.trim() || entry.label, location_id: e.target.value || null })}
       >
@@ -778,7 +829,7 @@ function FixedCostRow({
         size="icon"
         variant="ghost"
         className="h-9 w-9 text-destructive"
-        disabled={busy}
+        disabled={readOnly || busy}
         title="Eliminar"
         onClick={onDelete}
       >
@@ -844,6 +895,7 @@ function PnlLine({
 
 function MesTab({ yearMonth, locationId }: { yearMonth: string; locationId: string | null }) {
   const q = useQuery(monthFinanceQuery(yearMonth, locationId));
+  const [pdfBusy, setPdfBusy] = useState(false);
   const d = q.data;
   const sm = d?.service_margins;
   const costs = d?.cost_breakdown;
@@ -879,12 +931,43 @@ function MesTab({ yearMonth, locationId }: { yearMonth: string; locationId: stri
 
   return (
     <>
-      <p className="text-xs text-muted-foreground">
-        Cómo cierra el mes: cobrado en servicios − insumos − comisión de groomer = margen de citas.
-        Luego extras de vitrina, mostrador, gastos fijos, la tarifa del medio (costo) y el cargo
-        a cliente por canales (ingreso). El margen de canales = cargo − tarifa.
-        El prorrateo de fijos por cita es solo un indicador.
-      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-xs text-muted-foreground flex-1 min-w-[16rem]">
+          Cómo cierra el mes: las citas se imputan al día de agenda (no al día de cierre). Cobrado en
+          servicios − insumos − comisión de groomer = margen de citas. Luego extras de vitrina,
+          mostrador, gastos fijos, la tarifa del medio (costo) y el cargo a cliente por canales
+          (ingreso). El margen de canales = cargo − tarifa. El prorrateo de fijos por cita es solo un
+          indicador.
+        </p>
+        {d?.closed ? (
+          <span className="rounded-full bg-secondary px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+            Cerrado
+          </span>
+        ) : (
+          <span className="rounded-full bg-emerald-500/15 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
+            Abierto
+          </span>
+        )}
+        <Button
+          type="button"
+          variant="outline"
+          className="h-9 rounded-xl"
+          disabled={pdfBusy || q.isLoading}
+          onClick={async () => {
+            setPdfBusy(true);
+            try {
+              await downloadMonthFinancePdf(yearMonth, locationId, "download");
+              toast.success("PDF descargado");
+            } catch (e) {
+              toast.error((e as Error)?.message || "No se pudo generar el PDF");
+            } finally {
+              setPdfBusy(false);
+            }
+          }}
+        >
+          Descargar PDF del mes
+        </Button>
+      </div>
       {locationId ? (
         <p className="rounded-2xl border border-border bg-secondary/40 px-4 py-3 text-sm text-muted-foreground">
           {d?.indicators.note ||
@@ -1104,6 +1187,205 @@ function MesTab({ yearMonth, locationId }: { yearMonth: string; locationId: stri
           </SectionCard>
         </>
       ) : null}
+    </>
+  );
+}
+
+function CierreTab({
+  yearMonth,
+  locationId,
+}: {
+  yearMonth: string;
+  locationId: string | null;
+}) {
+  const qc = useQueryClient();
+  const monthQ = useQuery(monthFinanceQuery(yearMonth, locationId));
+  const historyQ = useQuery(monthClosesQuery());
+  const [confirm, setConfirm] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
+
+  const closed = !!monthQ.data?.closed;
+  const sm = monthQ.data?.service_margins;
+  const sales = monthQ.data?.sales;
+  const fijos = monthQ.data?.fixed_costs?.total ?? 0;
+
+  const closeMut = useMutation({
+    mutationFn: () =>
+      closeFinanceMonth(yearMonth, {
+        location_id: locationId,
+        notes: null,
+      }),
+    onSuccess: async () => {
+      setConfirm(false);
+      await qc.invalidateQueries({ queryKey: ["finance-month"] });
+      await qc.invalidateQueries({ queryKey: ["finance-month-closes"] });
+      await qc.invalidateQueries({ queryKey: ["finance-month-close-status"] });
+      await qc.invalidateQueries({ queryKey: ["finance-fixed-costs", yearMonth] });
+      toast.success(`Mes ${yearMonth} cerrado`);
+    },
+    onError: (e: Error) => toast.error(e.message || "No se pudo cerrar el mes"),
+  });
+
+  const downloadPdf = async () => {
+    setPdfBusy(true);
+    try {
+      await downloadMonthFinancePdf(yearMonth, locationId, "download");
+      toast.success("PDF descargado");
+    } catch (e) {
+      toast.error((e as Error)?.message || "No se pudo generar el PDF");
+    } finally {
+      setPdfBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <p className="text-xs text-muted-foreground">
+        Cerrar el mes guarda un snapshot de las reglas de medios y del resultado. Después, los
+        cambios en Configuración no reescriben este periodo. La nómina de staff sigue en Personal.
+      </p>
+
+      <div className="flex flex-wrap items-center gap-2">
+        {closed ? (
+          <span className="rounded-full bg-secondary px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+            Cerrado
+          </span>
+        ) : (
+          <span className="rounded-full bg-emerald-500/15 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
+            Abierto
+          </span>
+        )}
+        <Button
+          type="button"
+          variant="outline"
+          className="h-9 rounded-xl"
+          disabled={pdfBusy}
+          onClick={() => void downloadPdf()}
+        >
+          Descargar PDF del mes
+        </Button>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <StatCard
+          icon={DollarSign}
+          label="Ingresos citas"
+          value={cop(Number(sales?.cita ?? 0))}
+          tone="accent"
+        />
+        <StatCard
+          icon={Scissors}
+          label="Labor (agenda)"
+          value={cop(Number(sm?.labor_cost ?? 0))}
+          tone="primary"
+        />
+        <StatCard icon={Wallet} label="Gastos fijos" value={cop(Number(fijos))} tone="gold" />
+      </div>
+
+      <SectionCard title={`Checklist — ${yearMonth}`}>
+        <ul className="space-y-2 text-sm">
+          <li>✓ Revisá gastos del mes en la pestaña Gastos</li>
+          <li>✓ Revisá margen / resultado del mes</li>
+          <li>✓ Se guardará snapshot de reglas de medios vigentes</li>
+          <li className="flex items-start gap-2">
+            <input
+              id="confirm-close"
+              type="checkbox"
+              className="mt-1"
+              checked={confirm}
+              disabled={closed || closeMut.isPending}
+              onChange={(e) => setConfirm(e.target.checked)}
+            />
+            <label htmlFor="confirm-close" className="leading-snug">
+              Entiendo que no se aplicarán cambios futuros de medios a este mes
+            </label>
+          </li>
+        </ul>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button
+            type="button"
+            className="rounded-xl"
+            disabled={closed || !confirm || closeMut.isPending}
+            onClick={() => closeMut.mutate()}
+          >
+            {closed ? `Mes ${yearMonth} ya cerrado` : `Cerrar ${yearMonth}`}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="rounded-xl"
+            disabled={pdfBusy}
+            onClick={() => void downloadPdf()}
+          >
+            Descargar PDF del mes
+          </Button>
+        </div>
+        {monthQ.data?.close?.closed_at ? (
+          <p className="mt-3 text-xs text-muted-foreground">
+            Cerrado el {shortDate(monthQ.data.close.closed_at)}
+            {monthQ.data.close.closed_by_email
+              ? ` · ${monthQ.data.close.closed_by_email}`
+              : ""}
+          </p>
+        ) : null}
+      </SectionCard>
+
+      <SectionCard title="Historial de cierres">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[28rem] text-left text-sm">
+            <thead className="text-xs text-muted-foreground">
+              <tr>
+                <th className="py-2 pr-3 font-medium">Mes</th>
+                <th className="py-2 pr-3 font-medium">Estado</th>
+                <th className="py-2 pr-3 font-medium">Cerrado por</th>
+                <th className="py-2 pr-3 font-medium">PDF</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(historyQ.data?.items ?? []).map((row) => (
+                <tr key={row.year_month} className="border-t border-border/60">
+                  <td className="py-2 pr-3 tabular-nums">{row.year_month}</td>
+                  <td className="py-2 pr-3">
+                    <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                      Cerrado
+                    </span>
+                  </td>
+                  <td className="py-2 pr-3 text-muted-foreground">
+                    {row.closed_by_email || "—"}
+                    {row.closed_at ? (
+                      <span className="block text-xs">{shortDate(row.closed_at)}</span>
+                    ) : null}
+                  </td>
+                  <td className="py-2 pr-3">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-8 rounded-lg"
+                      onClick={async () => {
+                        try {
+                          await downloadMonthFinancePdf(row.year_month, locationId, "download");
+                        } catch (e) {
+                          toast.error((e as Error)?.message || "PDF no disponible");
+                        }
+                      }}
+                    >
+                      PDF
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+              {!historyQ.isLoading && !(historyQ.data?.items ?? []).length ? (
+                <tr>
+                  <td colSpan={4} className="py-3 text-sm text-muted-foreground">
+                    Todavía no hay meses cerrados.
+                  </td>
+                </tr>
+              ) : null}
+            </tbody>
+          </table>
+        </div>
+      </SectionCard>
     </>
   );
 }
