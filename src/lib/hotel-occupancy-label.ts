@@ -13,6 +13,21 @@ export function hotelCellPetLine(cell: HotelOccupancyCellLike | undefined): stri
   return (cell.pet_name || "").trim() || (cell.kind === "daycare" ? "Colegio" : "Noche");
 }
 
+/** Todas las mascotas de la celda (cupo compartido colegio / multi). */
+export function hotelCellPetsLine(
+  entries: HotelOccupancyCellLike[] | undefined,
+): string {
+  if (!entries?.length) return "Libre";
+  if (entries[0]?.kind === "block") return "Bloqueo";
+  const names = entries
+    .filter((e) => e.kind === "overnight" || e.kind === "daycare")
+    .map((e) => hotelCellPetLine(e))
+    .filter(Boolean);
+  if (!names.length) return hotelCellPetLine(entries[0]);
+  if (names.length === 1) return names[0];
+  return `${names.join(", ")} (${names.length})`;
+}
+
 export function hotelCellOwnerLine(cell: HotelOccupancyCellLike | undefined): string {
   if (!cell || cell.kind === "block") return "";
   return (cell.owner_name || "").trim();

@@ -36,21 +36,32 @@ import {
 import { markNotificationsRead, notificationsQuery, getBusinessSettings } from "@/lib/spa-queries";
 import { initials, shortDate, time } from "@/lib/format";
 import { EmacCredit } from "@/components/emac-credit";
+import { applyPanelNavOrder } from "@/lib/panel-nav-order";
 
 const NAV = [
-  { to: "/panel", label: "Dashboard", icon: LayoutDashboard },
-  { to: "/panel/agenda", label: "Agenda", icon: CalendarDays },
-  { to: "/panel/ventas", label: "Ventas", icon: ShoppingBag },
-  { to: "/panel/inventario", label: "Inventario", icon: Boxes },
-  { to: "/panel/mascotas", label: "Mascotas", icon: Dog },
-  { to: "/panel/propietarios", label: "Usuarios", icon: Users },
-  { to: "/panel/personal", label: "Staff", icon: UserCog },
-  { to: "/panel/precios", label: "Servicios", icon: Tags },
-  { to: "/panel/reportes", label: "Reportes", icon: BarChart3 },
-  { to: "/panel/promociones", label: "Promociones", icon: Percent },
-  { to: "/panel/configuracion", label: "Configuración", icon: Settings },
-  { to: "/panel/permisos", label: "Roles y permisos", icon: Shield },
+  { id: "dashboard", to: "/panel", label: "Dashboard", icon: LayoutDashboard },
+  { id: "agenda", to: "/panel/agenda", label: "Agenda", icon: CalendarDays },
+  { id: "ventas", to: "/panel/ventas", label: "Ventas", icon: ShoppingBag },
+  { id: "inventario", to: "/panel/inventario", label: "Inventario", icon: Boxes },
+  { id: "mascotas", to: "/panel/mascotas", label: "Mascotas", icon: Dog },
+  { id: "propietarios", to: "/panel/propietarios", label: "Usuarios", icon: Users },
+  { id: "personal", to: "/panel/personal", label: "Staff", icon: UserCog },
+  { id: "precios", to: "/panel/precios", label: "Servicios", icon: Tags },
+  { id: "reportes", to: "/panel/reportes", label: "Reportes", icon: BarChart3 },
+  { id: "promociones", to: "/panel/promociones", label: "Promociones", icon: Percent },
+  { id: "configuracion", to: "/panel/configuracion", label: "Configuración", icon: Settings },
+  { id: "permisos", to: "/panel/permisos", label: "Roles y permisos", icon: Shield },
 ] as const;
+
+type NavLinkItem = {
+  id: string;
+  to: (typeof NAV)[number]["to"];
+  label: string;
+  icon: (typeof NAV)[number]["icon"];
+};
+type NavBlock =
+  | { id: string; kind: "link"; item: NavLinkItem }
+  | { id: string; kind: "module" };
 
 function ModuleExpandableNav({
   title,
@@ -188,6 +199,15 @@ export function AppShell({
     queryKey: ["business-settings"],
     queryFn: getBusinessSettings,
   });
+  // Orden guardado en Config → Inicio: se aplica DESPUÉS del filtro de permisos.
+  // Veterinaria y Hotel se mueven como un bloque (subítems fijos). Cliente conserva su orden propio.
+  const navBlocks: NavBlock[] = [
+    ...nav.map((item) => ({ id: item.id, kind: "link" as const, item })),
+    ...(vetSections.length ? [{ id: "veterinaria", kind: "module" as const }] : []),
+    ...(hotelNavSections.length ? [{ id: "hotel", kind: "module" as const }] : []),
+  ];
+  const orderedNavBlocks =
+    role === "cliente" ? navBlocks : applyPanelNavOrder(navBlocks, business.data?.panel_nav_order);
   const unread = notifs.data?.unread_count ?? 0;
 
   const readMut = useMutation({
@@ -265,7 +285,31 @@ export function AppShell({
         <div className="gold-rule mx-5" />
 
         <nav className="mt-4 flex-1 space-y-1 overflow-y-auto px-3 pb-6">
-          {nav.map((item) => {
+          {orderedNavBlocks.map((block) => {
+            if (block.kind === "module") {
+              return block.id === "veterinaria" ? (
+                <ModuleExpandableNav
+                  key="veterinaria"
+                  title="Veterinaria"
+                  icon={Stethoscope}
+                  sections={vetSections}
+                  pathname={pathname}
+                  onNavigate={() => setOpen(false)}
+                  activePrefix="/panel/veterinaria"
+                />
+              ) : (
+                <ModuleExpandableNav
+                  key="hotel"
+                  title="Hotel"
+                  icon={BedDouble}
+                  sections={hotelNavSections}
+                  pathname={pathname}
+                  onNavigate={() => setOpen(false)}
+                  activePrefix="/panel/hotel"
+                />
+              );
+            }
+            const { item } = block;
             const active =
               item.to === "/panel" ? pathname === "/panel" : pathname.startsWith(item.to);
             return (
@@ -283,37 +327,9 @@ export function AppShell({
                   <item.icon className="h-[18px] w-[18px] shrink-0" />
                   <span className="truncate">{item.label}</span>
                 </Link>
-                {item.to === "/panel/inventario" ? (
-                  <ModuleExpandableNav
-                    title="Veterinaria"
-                    icon={Stethoscope}
-                    sections={vetSections}
-                    pathname={pathname}
-                    onNavigate={() => setOpen(false)}
-                    activePrefix="/panel/veterinaria"
-                  />
-                ) : null}
               </div>
             );
           })}
-          {nav.some((item) => item.to === "/panel/inventario") ? null : (
-            <ModuleExpandableNav
-              title="Veterinaria"
-              icon={Stethoscope}
-              sections={vetSections}
-              pathname={pathname}
-              onNavigate={() => setOpen(false)}
-              activePrefix="/panel/veterinaria"
-            />
-          )}
-          <ModuleExpandableNav
-            title="Hotel"
-            icon={BedDouble}
-            sections={hotelNavSections}
-            pathname={pathname}
-            onNavigate={() => setOpen(false)}
-            activePrefix="/panel/hotel"
-          />
         </nav>
 
         <div className="paw-pattern m-3 overflow-hidden rounded-2xl bg-blush/60 p-4">

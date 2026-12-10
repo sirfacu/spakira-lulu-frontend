@@ -24,6 +24,7 @@ import { cn } from "@/lib/utils";
 import { IdentityStyledField } from "@/components/identity-style-bar";
 import { SectionCard } from "@/components/ui-kit";
 import { ReorderList } from "@/components/reorder-list";
+import { ConfigPanelNavOrder } from "@/components/config-panel-nav-order";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -205,6 +206,8 @@ export function ConfigHomePanel() {
       >
         Guardar contenido del inicio
       </Button>
+
+      <ConfigPanelNavOrder />
 
       <Dialog open={!!previewId} onOpenChange={(open) => !open && setPreviewId(null)}>
         <DialogContent

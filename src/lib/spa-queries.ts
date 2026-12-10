@@ -1178,6 +1178,8 @@ export type BusinessSettings = {
   terms_url?: string | null;
   privacy_pdf_url?: string | null;
   terms_pdf_url?: string | null;
+  /** Orden del menú lateral del panel (ids de `panel-nav-order.ts`). */
+  panel_nav_order?: string[] | null;
   updated_at?: string | null;
 };
 

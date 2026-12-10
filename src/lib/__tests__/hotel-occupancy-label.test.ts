@@ -3,12 +3,14 @@ import {
   hotelCellMetaLine,
   hotelCellOwnerLine,
   hotelCellPetLine,
+  hotelCellPetsLine,
 } from "../hotel-occupancy-label";
 
 describe("hotel occupancy labels", () => {
   it("shows Libre for empty cell", () => {
     expect(hotelCellPetLine(undefined)).toBe("Libre");
     expect(hotelCellOwnerLine(undefined)).toBe("");
+    expect(hotelCellPetsLine([])).toBe("Libre");
   });
 
   it("shows pet and owner for disambiguation", () => {
@@ -26,5 +28,14 @@ describe("hotel occupancy labels", () => {
     expect(
       hotelCellMetaLine({ kind: "daycare", pet_name: "Luna", owner_name: null }),
     ).toBe("colegio");
+  });
+
+  it("lists multiple pets in shared capacity cells", () => {
+    expect(
+      hotelCellPetsLine([
+        { kind: "daycare", pet_name: "Luna" },
+        { kind: "daycare", pet_name: "Toby" },
+      ]),
+    ).toBe("Luna, Toby (2)");
   });
 });

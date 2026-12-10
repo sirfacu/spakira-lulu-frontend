@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react"; // useEffect: NewReservationDialog sync draft
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { api, resolveMediaUrl } from "@/lib/api";
 import { getLocations } from "@/lib/spa-queries";
-import { hotelCellMetaLine, hotelCellPetLine } from "@/lib/hotel-occupancy-label";
+import { hotelCellOwnerLine, hotelCellPetLine, hotelCellPetsLine } from "@/lib/hotel-occupancy-label";
 import { AppShell } from "@/components/app-shell";
 import { Empty } from "@/components/ui-kit";
 import { Button } from "@/components/ui/button";
@@ -90,8 +91,7 @@ function cellClass(kind: string): string {
 }
 
 function cellLabel(entries: OccupancyCell[]): string {
-  if (!entries.length) return "Libre";
-  return hotelCellPetLine(entries[0]);
+  return hotelCellPetsLine(entries);
 }
 
 const PICKUP_LABELS: Record<PickupMode, string> = {
@@ -177,7 +177,7 @@ function NewReservationDialog({
   const needle = petQ.trim();
   const petsQ = useQuery({
     queryKey: ["pets-pick-hotel", needle],
-    enabled: open && needle.length >= 3,
+    enabled: open && needle.length >= 2,
     queryFn: () =>
       api<{ items: PetOption[] }>(
         `/pets?q=${encodeURIComponent(needle)}&limit=30`,
@@ -212,7 +212,7 @@ function NewReservationDialog({
   const createMut = useMutation({
     mutationFn: async () => {
       if (!spaceId) throw new Error("Elegí una habitación");
-      if (!petId) throw new Error("Elegí una mascota (buscá con al menos 3 letras)");
+      if (!petId) throw new Error("Elegí una mascota (buscá con al menos 2 letras)");
       if (!startsOn || !endsOn) throw new Error("Completá las fechas");
       const service_kind = productToService(product);
       const body: Record<string, unknown> = {
@@ -237,8 +237,12 @@ function NewReservationDialog({
       return api("/hotel/reservations", { method: "POST", body });
     },
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ["hotel-occupancy"] });
+      await qc.refetchQueries({ queryKey: ["hotel-occupancy"] });
+      toast.success("Reserva creada · la parrilla se actualizó");
       onOpenChange(false);
+    },
+    onError: (e) => {
+      toast.error(e instanceof Error ? e.message : "No se pudo crear la reserva");
     },
   });
 
@@ -353,14 +357,14 @@ function NewReservationDialog({
               setPetLabel("");
               setPetQ(e.target.value);
             }}
-            placeholder="Escribí 3+ letras (nombre o dueño)…"
+            placeholder="Escribí 2+ letras (nombre o dueño)…"
             autoComplete="off"
             aria-controls="hotel-pet-results"
             aria-autocomplete="list"
           />
         </label>
         <div className="sr-only" aria-live="polite">
-          {!petId && needle.length >= 3
+          {!petId && needle.length >= 2
             ? petsQ.isLoading
               ? "Buscando mascotas"
               : !pets.length
@@ -401,10 +405,10 @@ function NewReservationDialog({
             </div>
           </div>
         ) : null}
-        {!petId && needle.length > 0 && needle.length < 3 ? (
+        {!petId && needle.length > 0 && needle.length < 2 ? (
           <p className="mt-1 text-xs text-muted-foreground">Seguí escribiendo…</p>
         ) : null}
-        {!petId && needle.length >= 3 ? (
+        {!petId && needle.length >= 2 ? (
           <ul
             id="hotel-pet-results"
             className="mt-2 max-h-40 space-y-1 overflow-y-auto rounded-lg border p-1"
@@ -857,11 +861,20 @@ export function HotelOccupancy() {
                     </th>
                     {data.days.map((d, i) => {
                       const entries = data.cells?.[space.id]?.[d] ?? [];
+                      const guestEntries = entries.filter(
+                        (e) => e.kind === "overnight" || e.kind === "daycare",
+                      );
+                      const guests = guestEntries.length;
                       const kind = entries[0]?.kind || "free";
                       const label = cellLabel(entries);
-                      const meta = hotelCellMetaLine(entries[0]);
-                      const a11y = `${space.name}, ${dayHeading(d, i)}, ${label}${meta ? `, ${meta}` : ""}`;
+                      const a11y = `${space.name}, ${dayHeading(d, i)}, ${label}${
+                        guests > 1 ? `, cupo ${guests}/${space.capacity}` : ""
+                      }`;
                       const isFree = !entries.length;
+                      const canAddMore =
+                        guests > 0 &&
+                        guests < space.capacity &&
+                        (kind === "overnight" || kind === "daycare");
                       const isToday = d === today;
                       return (
                         <td
@@ -871,7 +884,7 @@ export function HotelOccupancy() {
                           {isFree ? (
                             <button
                               type="button"
-                              className={`min-h-12 w-full rounded-lg px-2 py-1.5 text-left text-xs font-semibold ${cellClass(kind)} hover:ring-2 hover:ring-primary/30`}
+                              className="flex min-h-[5.5rem] w-full items-start rounded-xl border border-dashed border-border/80 bg-transparent px-2.5 py-2 text-left text-xs font-semibold text-muted-foreground hover:ring-2 hover:ring-primary/30"
                               aria-label={`${a11y}. Nueva reserva`}
                               onClick={() =>
                                 openReserve({
@@ -883,19 +896,71 @@ export function HotelOccupancy() {
                             >
                               Libre
                             </button>
-                          ) : entries[0]?.kind === "overnight" || entries[0]?.kind === "daycare" ? (
+                          ) : kind === "overnight" || kind === "daycare" ? (
                             <div
-                              className={`min-h-12 rounded-lg px-2 py-1.5 text-xs font-semibold ${cellClass(kind)}`}
+                              className="flex min-h-[5.5rem] flex-col gap-1.5"
                               aria-label={a11y}
                             >
-                              {label}
-                              {meta ? (
-                                <span className="mt-0.5 block font-medium opacity-80">{meta}</span>
+                              {guestEntries.map((entry) => {
+                                const photo = entry.pet_photo_url
+                                  ? resolveMediaUrl(entry.pet_photo_url)
+                                  : null;
+                                const pet = hotelCellPetLine(entry);
+                                const owner = hotelCellOwnerLine(entry);
+                                const initial = (pet || "?").slice(0, 1).toUpperCase();
+                                return (
+                                  <div
+                                    key={
+                                      entry.reservation_id ||
+                                      entry.stay_id ||
+                                      `${entry.pet_id}-${entry.pet_name}`
+                                    }
+                                    className={`grid grid-cols-[2rem_1fr] items-center gap-1.5 rounded-xl px-1.5 py-1.5 ${cellClass(entry.kind)}`}
+                                  >
+                                    <div className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-lg bg-white/55 text-[10px] font-bold">
+                                      {photo ? (
+                                        <img
+                                          src={photo}
+                                          alt=""
+                                          className="h-full w-full object-cover"
+                                        />
+                                      ) : (
+                                        initial
+                                      )}
+                                    </div>
+                                    <div className="min-w-0 leading-tight">
+                                      {owner ? (
+                                        <p className="truncate text-[10px] font-medium opacity-85">
+                                          {owner}
+                                        </p>
+                                      ) : null}
+                                      <p className="truncate text-[13px] font-bold">{pet}</p>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                              {canAddMore ? (
+                                <button
+                                  type="button"
+                                  className="self-start px-0.5 text-[11px] font-semibold text-primary underline underline-offset-2"
+                                  aria-label={`Agregar mascota en ${space.name}, ${dayHeading(d, i)}`}
+                                  onClick={() =>
+                                    openReserve({
+                                      spaceId: space.id,
+                                      startsOn: d,
+                                      endsOn: d,
+                                      serviceKind: kind === "daycare" ? "daycare" : "overnight",
+                                      productKind: kind === "daycare" ? "colegio" : "noche",
+                                    })
+                                  }
+                                >
+                                  + Agregar ({guests}/{space.capacity})
+                                </button>
                               ) : null}
                             </div>
                           ) : (
                             <div
-                              className={`min-h-12 rounded-lg px-2 py-1.5 text-xs font-semibold ${cellClass(kind)}`}
+                              className={`flex min-h-[5.5rem] items-start rounded-xl px-2.5 py-2 text-xs font-semibold ${cellClass(kind)}`}
                               role="status"
                               aria-label={a11y}
                             >
@@ -913,6 +978,10 @@ export function HotelOccupancy() {
 
           <aside className="space-y-3" aria-label={`Hoy ${today}`}>
             <h2 className="font-display text-base font-semibold text-primary">Hoy · {today}</h2>
+            <p className="text-[11px] leading-snug text-muted-foreground">
+              Operativa del día (por ingresar / en casa). Misma gente que la columna «hoy»; no es
+              lista de retiro.
+            </p>
             {!todayGuests.length ? (
               <p className="text-sm text-muted-foreground">Sin mascotas para hoy en esta sede.</p>
             ) : (

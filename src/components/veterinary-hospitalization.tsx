@@ -172,6 +172,8 @@ export function VeterinaryHospitalization() {
 
   const [quantity, setQuantity] = useState("4");
   const [pattern, setPattern] = useState<BedPattern>("sequential");
+  const [autoNumber, setAutoNumber] = useState(true);
+  const [namePrefix, setNamePrefix] = useState("");
   const [customCodes, setCustomCodes] = useState<string[]>(["", "", "", ""]);
   const [configOpen, setConfigOpen] = useState(false);
   const [hospTab, setHospTab] = useState<"mapa" | "ronda">("mapa");
@@ -199,7 +201,12 @@ export function VeterinaryHospitalization() {
           location_id: locationId,
           quantity: Math.max(1, Math.min(200, Number(quantity) || 1)),
           pattern,
-          custom_codes: pattern === "custom" ? customCodes.map((c) => c.trim()) : undefined,
+          custom_codes:
+            pattern === "custom" && !autoNumber
+              ? customCodes.map((c) => c.trim())
+              : undefined,
+          name_prefix: pattern === "custom" && autoNumber ? namePrefix.trim() : undefined,
+          auto_number: pattern === "custom" ? autoNumber : false,
         },
       }),
     onSuccess: async () => {
@@ -516,22 +523,60 @@ export function VeterinaryHospitalization() {
             ))}
           </fieldset>
           {pattern === "custom" ? (
-            <div className="mt-4 max-h-56 space-y-2 overflow-y-auto">
-              {customCodes.map((code, idx) => (
-                <label key={idx} className="block text-xs text-slate-600">
-                  Habitación {idx + 1}
+            <div className="mt-4 space-y-3">
+              <label className="flex cursor-pointer items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={autoNumber}
+                  onChange={(e) => setAutoNumber(e.target.checked)}
+                />
+                <span>
+                  <span className="font-medium text-slate-900">Agregar numeración al final</span>
+                  <span className="block text-xs text-slate-600">
+                    Ej. nidito → nidito01, nidito02… según la cantidad.
+                  </span>
+                </span>
+              </label>
+              {autoNumber ? (
+                <label className="block text-sm font-medium text-slate-800">
+                  Texto base
                   <input
-                    className="mt-0.5 w-full rounded-md border border-slate-200 px-2 py-1.5 text-sm"
-                    value={code}
-                    placeholder="Ej. UCI, Jaula A, 12…"
-                    onChange={(e) => {
-                      const next = [...customCodes];
-                      next[idx] = e.target.value;
-                      setCustomCodes(next);
-                    }}
+                    className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm"
+                    value={namePrefix}
+                    onChange={(e) => setNamePrefix(e.target.value)}
+                    placeholder="nidito / CHIA- / UCI-"
+                    maxLength={60}
                   />
+                  <span className="mt-1 block text-xs font-normal text-slate-600">
+                    Vista previa:{" "}
+                    {namePrefix.trim()
+                      ? `${namePrefix.trim()}${String(1).padStart(Math.max(2, String(Math.max(1, Number(quantity) || 1)).length), "0")}`
+                      : "—"}
+                    {Number(quantity) > 1
+                      ? ` … ${namePrefix.trim()}${String(Math.max(1, Number(quantity) || 1)).padStart(Math.max(2, String(Math.max(1, Number(quantity) || 1)).length), "0")}`
+                      : ""}
+                  </span>
                 </label>
-              ))}
+              ) : (
+                <div className="max-h-56 space-y-2 overflow-y-auto">
+                  {customCodes.map((code, idx) => (
+                    <label key={idx} className="block text-xs text-slate-600">
+                      Habitación {idx + 1}
+                      <input
+                        className="mt-0.5 w-full rounded-md border border-slate-200 px-2 py-1.5 text-sm"
+                        value={code}
+                        placeholder="Ej. UCI, Jaula A, 12…"
+                        onChange={(e) => {
+                          const next = [...customCodes];
+                          next[idx] = e.target.value;
+                          setCustomCodes(next);
+                        }}
+                      />
+                    </label>
+                  ))}
+                </div>
+              )}
             </div>
           ) : null}
           {configureMut.isError ? (
