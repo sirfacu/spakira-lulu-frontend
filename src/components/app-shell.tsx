@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ComponentType } from "react";
 import { Link, useRouterState, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -20,11 +20,19 @@ import {
   Shield,
   Stethoscope,
   ChevronDown,
+  BedDouble,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BrandMark, PawIcon } from "@/components/brand";
 import { logout as apiLogout, resolveMediaUrl } from "@/lib/api";
-import { canAccessPath, normalizeRole, panelNavLabel, sortPanelNavPaths, veterinarySections } from "@/lib/roles";
+import {
+  canAccessPath,
+  hotelSections,
+  normalizeRole,
+  panelNavLabel,
+  sortPanelNavPaths,
+  veterinarySections,
+} from "@/lib/roles";
 import { markNotificationsRead, notificationsQuery, getBusinessSettings } from "@/lib/spa-queries";
 import { initials, shortDate, time } from "@/lib/format";
 import { EmacCredit } from "@/components/emac-credit";
@@ -44,51 +52,97 @@ const NAV = [
   { to: "/panel/permisos", label: "Roles y permisos", icon: Shield },
 ] as const;
 
-function VeterinaryNav({
+function ModuleExpandableNav({
+  title,
+  icon: Icon,
   sections,
   pathname,
   onNavigate,
+  activePrefix,
 }: {
-  sections: { path: string; label: string }[];
+  title: string;
+  icon: ComponentType<{ className?: string }>;
+  sections: { path: string; label: string; group?: string }[];
   pathname: string;
   onNavigate: () => void;
+  activePrefix: string;
 }) {
-  const here = sections.some((section) => pathname === section.path);
+  const here =
+    pathname === activePrefix ||
+    pathname.startsWith(`${activePrefix}/`) ||
+    sections.some((section) => pathname === section.path);
   const [expanded, setExpanded] = useState(here);
   useEffect(() => {
     if (here) setExpanded(true);
   }, [here]);
   if (!sections.length) return null;
+  const menuId = `nav-module-${activePrefix.replace(/\W+/g, "-")}`;
+  const top = sections.filter((s) => !s.group);
+  const config = sections.filter((s) => s.group === "config");
+  const linkClass = (active: boolean, nested = false) =>
+    cn(
+      "flex items-center rounded-xl py-2 pr-3.5 text-sm font-medium transition-all duration-200",
+      nested ? "pl-14" : "pl-11",
+      active
+        ? "bg-primary text-primary-foreground shadow-soft"
+        : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+    );
   return (
     <div className="pt-1">
       <button
         type="button"
         className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm font-medium text-sidebar-foreground hover:bg-sidebar-accent"
         aria-expanded={expanded}
+        aria-controls={menuId}
         onClick={() => setExpanded((value) => !value)}
       >
-        <Stethoscope className="h-[18px] w-[18px] shrink-0" />
-        <span className="truncate">Veterinaria</span>
-        <ChevronDown className={cn("ml-auto h-4 w-4 shrink-0 transition-transform", expanded && "rotate-180")} />
+        <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden />
+        <span className="truncate">{title}</span>
+        <ChevronDown
+          aria-hidden
+          className={cn("ml-auto h-4 w-4 shrink-0 transition-transform", expanded && "rotate-180")}
+        />
       </button>
-      {expanded ? sections.map((section) => {
-        const active = pathname === section.path;
-        return (
-          <Link
-            key={section.path}
-            to={section.path}
-            onClick={onNavigate}
-            className={cn(
-              "flex items-center rounded-xl py-2 pl-11 pr-3.5 text-sm font-medium transition-all duration-200",
-              active
-                ? "bg-primary text-primary-foreground shadow-soft"
-                : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-            )}
-          >
-            <span className="truncate">{section.label}</span>
-          </Link>
-        );
-      }) : null}
+      {expanded ? (
+        <div id={menuId} role="group" aria-label={title}>
+          {top.map((section) => {
+            const active = pathname === section.path;
+            return (
+              <Link
+                key={section.path}
+                to={section.path}
+                onClick={onNavigate}
+                aria-current={active ? "page" : undefined}
+                className={linkClass(active)}
+              >
+                <span className="truncate">{section.label}</span>
+              </Link>
+            );
+          })}
+          {config.length ? (
+            <div role="group" aria-label="Configuración" className="pt-1">
+              <p className="px-3 pl-11 py-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Configuración
+              </p>
+              {config.map((section) => {
+                const active =
+                  pathname === section.path || pathname.startsWith(`${section.path}/`);
+                return (
+                  <Link
+                    key={section.path}
+                    to={section.path}
+                    onClick={onNavigate}
+                    aria-current={active ? "page" : undefined}
+                    className={linkClass(active, true)}
+                  >
+                    <span className="truncate">{section.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -127,6 +181,7 @@ export function AppShell({
     return [{ ...item, label: panelNavLabel(item.to, role) }];
   });
   const vetSections = veterinarySections(user);
+  const hotelNavSections = hotelSections(user);
   const qc = useQueryClient();
   const notifs = useQuery(notificationsQuery);
   const business = useQuery({
@@ -228,13 +283,37 @@ export function AppShell({
                   <item.icon className="h-[18px] w-[18px] shrink-0" />
                   <span className="truncate">{item.label}</span>
                 </Link>
-                {item.to === "/panel/inventario" ? <VeterinaryNav sections={vetSections} pathname={pathname} onNavigate={() => setOpen(false)} /> : null}
+                {item.to === "/panel/inventario" ? (
+                  <ModuleExpandableNav
+                    title="Veterinaria"
+                    icon={Stethoscope}
+                    sections={vetSections}
+                    pathname={pathname}
+                    onNavigate={() => setOpen(false)}
+                    activePrefix="/panel/veterinaria"
+                  />
+                ) : null}
               </div>
             );
           })}
           {nav.some((item) => item.to === "/panel/inventario") ? null : (
-            <VeterinaryNav sections={vetSections} pathname={pathname} onNavigate={() => setOpen(false)} />
+            <ModuleExpandableNav
+              title="Veterinaria"
+              icon={Stethoscope}
+              sections={vetSections}
+              pathname={pathname}
+              onNavigate={() => setOpen(false)}
+              activePrefix="/panel/veterinaria"
+            />
           )}
+          <ModuleExpandableNav
+            title="Hotel"
+            icon={BedDouble}
+            sections={hotelNavSections}
+            pathname={pathname}
+            onNavigate={() => setOpen(false)}
+            activePrefix="/panel/hotel"
+          />
         </nav>
 
         <div className="paw-pattern m-3 overflow-hidden rounded-2xl bg-blush/60 p-4">

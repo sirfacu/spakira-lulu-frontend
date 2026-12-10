@@ -83,7 +83,10 @@ import {
 export const Route = createFileRoute("/_authenticated/panel/inventario")({
   beforeLoad: requirePathAccess("/panel/inventario"),
   validateSearch: (s: Record<string, unknown>) => ({
-    modulo: s.modulo === "veterinary" ? ("veterinary" as const) : undefined,
+    modulo:
+      s.modulo === "veterinary" || s.modulo === "hotel"
+        ? (s.modulo as "veterinary" | "hotel")
+        : undefined,
   }),
   head: () => ({
     meta: [
@@ -330,8 +333,13 @@ function Inventario() {
   const search = useSearch({ from: "/_authenticated/panel/inventario" });
   const canSeeInventoryValue = permissionsFor(user?.role).isAdmin;
   const vetInventoryOn = Boolean(user?.veterinary_enabled);
+  const hotelInventoryOn = Boolean(user?.hotel_enabled);
   const inventoryModule: InventoryModuleFilter =
-    vetInventoryOn && search.modulo === "veterinary" ? "veterinary" : "spa";
+    vetInventoryOn && search.modulo === "veterinary"
+      ? "veterinary"
+      : hotelInventoryOn && search.modulo === "hotel"
+        ? "hotel"
+        : "spa";
   const qc = useQueryClient();
   const locationsQ = useQuery({ queryKey: ["locations"], queryFn: getLocations });
   const activeLocations = (locationsQ.data?.items ?? []).filter((x) => x.active);
@@ -678,15 +686,25 @@ function Inventario() {
 
   return (
     <AppShell
-      title={inventoryModule === "veterinary" ? "Inventario clínico" : "Inventario"}
+      title={
+        inventoryModule === "veterinary"
+          ? "Inventario clínico"
+          : inventoryModule === "hotel"
+            ? "Inventario hotel"
+            : "Inventario"
+      }
       subtitle={
         workingLocation
           ? inventoryModule === "veterinary"
             ? `Vacunas, desparasitantes, medicamentos e insumos en ${workingLocation.name}`
-            : `Stock de ${workingLocation.name} · el catálogo es el mismo en todas las sedes`
+            : inventoryModule === "hotel"
+              ? `Stock hotel/colegio en ${workingLocation.name}`
+              : `Stock de ${workingLocation.name} · el catálogo es el mismo en todas las sedes`
           : inventoryModule === "veterinary"
             ? `${items.length} productos clínicos`
-            : `${items.length} productos · historial de existencias`
+            : inventoryModule === "hotel"
+              ? `${items.length} productos hotel`
+              : `${items.length} productos · historial de existencias`
       }
     >
       <WorkingLocationBar
@@ -698,19 +716,29 @@ function Inventario() {
           setEditing(null);
         }}
       />
-      {vetInventoryOn ? (
-        <div className="mb-3 flex flex-wrap gap-2">
+      {vetInventoryOn || hotelInventoryOn ? (
+        <div
+          className="mb-3 flex flex-wrap gap-2"
+          role="tablist"
+          aria-label="Módulo de inventario"
+        >
           {(
             [
-              ["spa", "Spa"],
-              ["veterinary", "Veterinaria"],
-            ] as const
-          ).map(([id, label]) => {
+              { id: "spa" as const, label: "Spa" },
+              ...(vetInventoryOn
+                ? [{ id: "veterinary" as const, label: "Veterinaria" }]
+                : []),
+              ...(hotelInventoryOn ? [{ id: "hotel" as const, label: "Hotel" }] : []),
+            ] as { id: InventoryModuleFilter; label: string }[]
+          ).map(({ id, label }) => {
             const active = inventoryModule === id;
             return (
               <button
                 key={id}
                 type="button"
+                role="tab"
+                aria-selected={active}
+                aria-pressed={active}
                 className={`rounded-full border px-3 py-1 text-xs ${
                   active
                     ? "border-accent bg-accent/15"

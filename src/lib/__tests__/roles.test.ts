@@ -17,6 +17,7 @@ import {
   sortPanelNavPaths,
   canFilterVeterinaryAgenda,
   canWriteClinicalNotes,
+  hotelSections,
   veterinarySections,
 } from "../roles";
 
@@ -197,21 +198,21 @@ describe("roles", () => {
     ).toEqual([]);
     expect(
       veterinarySections({ role: "admin", veterinary_enabled: true }).map((section) => section.id),
-    ).toEqual(["consultas", "ordenes", "servicios"]);
+    ).toEqual(["consultas", "ordenes", "hospitalizacion", "tarifas", "plantillas", "servicios"]);
     expect(
       veterinarySections({
         role: "colaborador",
         veterinary_enabled: true,
         veterinary_capabilities: ["vet.schedule"],
       }).map((section) => section.id),
-    ).toEqual([]);
+    ).toEqual(["hospitalizacion"]);
     expect(
       veterinarySections({
         role: "colaborador",
         veterinary_enabled: true,
         veterinary_capabilities: ["vet.exam"],
       }).map((section) => section.id),
-    ).toEqual(["consultas", "ordenes"]);
+    ).toEqual(["consultas", "ordenes", "hospitalizacion"]);
     expect(
       canFilterVeterinaryAgenda({
         role: "colaborador",
@@ -229,5 +230,30 @@ describe("roles", () => {
       canWriteClinicalNotes({ role: "colaborador", veterinary_capabilities: ["vet.exam"] }),
     ).toBe(false);
     expect(canAccessPath("admin", "/panel/agenda")).toBe(true);
+  });
+
+  it("expands hotel nav when module is on", () => {
+    expect(hotelSections({ role: "admin", hotel_enabled: false })).toEqual([]);
+    expect(
+      hotelSections({ role: "admin", hotel_enabled: true }).map((s) => s.id),
+    ).toEqual(["ocupacion", "recepcion", "habitaciones", "tarifas", "plantillas"]);
+    expect(
+      hotelSections({ role: "admin", hotel_enabled: true }).find((s) => s.id === "plantillas")
+        ?.path,
+    ).toBe("/panel/hotel/configuracion/plantillas");
+    expect(
+      hotelSections({
+        role: "colaborador",
+        hotel_enabled: true,
+        hotel_capabilities: ["hotel.operate"],
+      }).map((s) => s.id),
+    ).toEqual(["ocupacion", "recepcion"]);
+    expect(
+      hotelSections({
+        role: "colaborador",
+        hotel_enabled: true,
+        hotel_capabilities: [],
+      }),
+    ).toEqual([]);
   });
 });

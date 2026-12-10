@@ -31,7 +31,7 @@ import {
   staffQuery,
 } from "@/lib/spa-queries";
 import { resolveMediaUrl } from "@/lib/api";
-import { cop, dayKey, shortDate, statusMeta, time, initials } from "@/lib/format";
+import { appointmentStatusMeta, cop, dayKey, shortDate, time, initials } from "@/lib/format";
 import { requirePathAccess } from "@/lib/route-access";
 import { isActiveSale } from "@/lib/roles";
 
@@ -307,7 +307,7 @@ function Dashboard() {
           {upcoming.length ? (
             <ul className="space-y-3">
               {upcoming.map((a) => {
-                const meta = statusMeta(a.status);
+                const meta = appointmentStatusMeta(a.status, a.paid_at);
                 return (
                   <li
                     key={a.id}

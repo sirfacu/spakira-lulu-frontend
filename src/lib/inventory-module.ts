@@ -3,8 +3,8 @@
 export const INVENTORY_MODULES = ["spa", "veterinary", "hotel"] as const;
 export type InventoryModule = (typeof INVENTORY_MODULES)[number];
 
-/** Filtro de UI (hotel sin chip todavía). */
-export type InventoryModuleFilter = "spa" | "veterinary";
+/** Filtro de UI inventario (chip hotel cuando el módulo está ON). */
+export type InventoryModuleFilter = "spa" | "veterinary" | "hotel";
 
 export const VET_INVENTORY_CATEGORIES = [
   "vacuna",
@@ -36,9 +36,7 @@ export function itemMatchesInventoryModule(
   item: { module?: string | null; category?: string | null },
   filter: InventoryModuleFilter,
 ): boolean {
-  const module = resolveInventoryModule(item);
-  if (filter === "veterinary") return module === "veterinary";
-  return module === "spa";
+  return resolveInventoryModule(item) === filter;
 }
 
 export function filterInventoryByModule<

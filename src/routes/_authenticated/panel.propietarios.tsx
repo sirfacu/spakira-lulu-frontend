@@ -22,7 +22,7 @@ import {
   type Owner,
   type AppUser,
 } from "@/lib/spa-queries";
-import { cop, initials, shortDate, statusMeta, time } from "@/lib/format";
+import { appointmentStatusMeta, cop, initials, shortDate, time } from "@/lib/format";
 import { requirePathAccess } from "@/lib/route-access";
 import { displayRole, isActiveSale, normalizeRole, permissionsFor } from "@/lib/roles";
 import { ApiError, resolveMediaUrl } from "@/lib/api";
@@ -482,7 +482,7 @@ function Propietarios() {
                 {visitsOf(selected.id)
                   .slice(0, 5)
                   .map((a) => {
-                    const meta = statusMeta(a.status);
+                    const meta = appointmentStatusMeta(a.status, a.paid_at);
                     return (
                       <li
                         key={a.id}

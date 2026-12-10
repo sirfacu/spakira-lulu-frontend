@@ -48,6 +48,7 @@ import {
   deleteAppointmentExtra,
   notifyAppointmentUpdate,
   markAppointmentReady,
+  markAppointmentPaid,
   getMyStaff,
   listAppointmentReschedules,
   reviewAppointmentReschedule,
@@ -72,6 +73,7 @@ import {
 import {
   dayKey,
   shortDate,
+  appointmentStatusMeta,
   statusMeta,
   normalizeStatus,
   time,
@@ -975,6 +977,16 @@ function StaffAgenda() {
     onError: (e) => toast.error(e instanceof Error ? e.message : "No se pudo marcar listo"),
   });
 
+  const markPaidMut = useMutation({
+    mutationFn: (id: string) => markAppointmentPaid(id, { payment_method: "efectivo" }),
+    onSuccess: () => {
+      toast.success("Cobro validado · entra al resultado operativo");
+      void qc.invalidateQueries({ queryKey: ["appointments"] });
+      void qc.invalidateQueries({ queryKey: ["finance"] });
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "No se pudo marcar cobrado"),
+  });
+
   const create = useMutation({
     mutationFn: () =>
       createAppointment({
@@ -1455,7 +1467,7 @@ function StaffAgenda() {
 
               <div className="mt-3 space-y-2">
                 {list.map((a) => {
-                  const meta = statusMeta(a.status);
+                  const meta = appointmentStatusMeta(a.status, a.paid_at);
                   const st = normalizeStatus(a.status);
                   const loc = appointmentLocation(a, activeLocations);
                   const locTone = loc?.id ? locationChrome(loc.id) : null;
@@ -1530,6 +1542,21 @@ function StaffAgenda() {
                                 </span>
                               ) : null}
                             </p>
+                            {a.ready_at && st !== "finalizada" ? (
+                              <p className="mt-1 text-[10px] font-medium text-mint-foreground">
+                                Listo para recoger
+                              </p>
+                            ) : null}
+                            {st === "finalizada" ? (
+                              <p
+                                className={cn(
+                                  "mt-1 text-[10px] font-medium",
+                                  a.paid_at ? "text-mint-foreground" : "text-gold-foreground",
+                                )}
+                              >
+                                {meta.label}
+                              </p>
+                            ) : null}
                           </div>
                         </div>
                         {prog ? (
@@ -2184,9 +2211,9 @@ function StaffAgenda() {
                     ) : (
                       <p
                         className="cursor-help rounded-xl border border-border bg-secondary/40 px-3 py-2.5 text-sm"
-                        title={statusMeta(normalizeStatus(selected.status)).hint}
+                        title={appointmentStatusMeta(selected.status, selected.paid_at).hint}
                       >
-                        {statusMeta(normalizeStatus(selected.status)).label}
+                        {appointmentStatusMeta(selected.status, selected.paid_at).label}
                       </p>
                     )}
                   </div>
@@ -2696,7 +2723,10 @@ function StaffAgenda() {
               <div className="shrink-0 border-t border-border px-6 py-4">
                 {normalizeStatus(selected.status) === "finalizada" ? (
                   <p className="mb-3 text-[11px] text-muted-foreground">
-                    Servicio cerrado: quedó cobrado. No se puede devolver, cancelar ni borrar.
+                    Servicio cerrado
+                    {selected.paid_at
+                      ? ": cobro validado. No se puede devolver, cancelar ni borrar."
+                      : ": pendiente de cobro. No se puede devolver, cancelar ni borrar."}
                   </p>
                 ) : null}
                 <div className="flex flex-wrap gap-2">
@@ -2704,6 +2734,16 @@ function StaffAgenda() {
                     <>
                       {normalizeStatus(selected.status) === "finalizada" ? (
                         <>
+                          {perms.canFinishAppointments && !selected.paid_at ? (
+                            <Button
+                              type="button"
+                              className="rounded-xl"
+                              disabled={markPaidMut.isPending}
+                              onClick={() => markPaidMut.mutate(selected.id)}
+                            >
+                              {markPaidMut.isPending ? "Validando…" : "Marcar cobrado"}
+                            </Button>
+                          ) : null}
                           <Button
                             type="button"
                             variant="outline"

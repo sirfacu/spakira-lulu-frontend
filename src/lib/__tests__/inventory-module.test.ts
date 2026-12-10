@@ -27,17 +27,19 @@ describe("inventory module filter", () => {
     expect(resolveInventoryModule({ category: "Vacuna" })).toBe("veterinary");
   });
 
-  it("splits spa stock from veterinary stock", () => {
+  it("splits spa stock from veterinary and hotel stock", () => {
     const rows = [
       { name: "Hydra", category: "Shampoo", module: "spa" },
       { name: "Rabia", category: "Vacuna", module: "veterinary" },
       { name: "Pipeta", category: "Desparasitante", module: "veterinary" },
+      { name: "Croqueta", category: "Alimento", module: "hotel" },
     ];
     expect(filterInventoryByModule(rows, "spa").map((r) => r.name)).toEqual(["Hydra"]);
     expect(filterInventoryByModule(rows, "veterinary").map((r) => r.name)).toEqual([
       "Rabia",
       "Pipeta",
     ]);
+    expect(filterInventoryByModule(rows, "hotel").map((r) => r.name)).toEqual(["Croqueta"]);
   });
 
   it("filters category pickers the same way", () => {

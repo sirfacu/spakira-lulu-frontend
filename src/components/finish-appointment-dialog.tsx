@@ -325,25 +325,26 @@ export function FinishAppointmentDialog({
         res.contribution_margin != null
           ? ` · margen ${cop(res.contribution_margin)} (insumos ${cop(res.materials_cost ?? 0)} + groomer ${cop(res.labor_cost ?? 0)})`
           : "";
+      const payBit = markPaid ? " · cobro validado" : " · pendiente de cobro";
       if (res.email_queued) {
         toast.success(
-          `Servicio cerrado · factura ${res.invoice_number}. Quedó registrada en Ventas. El correo se envía en segundo plano.${marginBit}`,
+          `Servicio cerrado${payBit} · factura ${res.invoice_number}. Quedó registrada en Ventas. El correo se envía en segundo plano.${marginBit}`,
         );
       } else if (emailed > 0) {
         toast.success(
-          `Servicio cerrado · factura ${res.invoice_number} enviada a ${emailed} dueño(s) · registrada en Ventas${marginBit}`,
+          `Servicio cerrado${payBit} · factura ${res.invoice_number} enviada a ${emailed} dueño(s) · registrada en Ventas${marginBit}`,
         );
       } else if (!res.smtp_configured && targets > 0) {
         toast.warning(
-          `Servicio cerrado · factura ${res.invoice_number} generada, pero SMTP no está configurado: el correo NO se envió. PDF en logs/invoices/`,
+          `Servicio cerrado${payBit} · factura ${res.invoice_number} generada, pero SMTP no está configurado: el correo NO se envió. PDF en logs/invoices/`,
         );
       } else if (targets > 0) {
         toast.warning(
-          `Servicio cerrado · factura ${res.invoice_number} generada, pero Google rechazó el SMTP (App Password). PDF en logs/invoices/`,
+          `Servicio cerrado${payBit} · factura ${res.invoice_number} generada, pero Google rechazó el SMTP (App Password). PDF en logs/invoices/`,
         );
       } else {
         toast.success(
-          `Servicio cerrado · factura ${res.invoice_number} (dueños sin email) · registrada en Ventas${marginBit}`,
+          `Servicio cerrado${payBit} · factura ${res.invoice_number} (dueños sin email) · registrada en Ventas${marginBit}`,
         );
       }
       setConfirmOpen(false);
@@ -602,7 +603,9 @@ export function FinishAppointmentDialog({
                 <span className="mt-0.5 block text-xs text-muted-foreground">
                   {isBoldPaymentMethod(selectedPay) && boldChannel === "whatsapp"
                     ? "Si abriste WhatsApp y el dueño aún no paga, dejalo sin marcar (pendiente)."
-                    : "La factura queda como pagada; la mascota puede retirarse."}
+                    : markPaid
+                      ? "La factura queda como pagada; la mascota puede retirarse."
+                      : "Queda por cobrar; no digas que está pagado."}
                 </span>
               </span>
             </label>
@@ -703,6 +706,12 @@ export function FinishAppointmentDialog({
                 {(payMethods.data ?? []).find((m) => m.code === paymentMethod)?.label ?? paymentMethod}
               </span>
             </li>
+            <li className="flex justify-between gap-2 pt-1 text-muted-foreground">
+              <span>Pago</span>
+              <span className="font-medium text-foreground">
+                {markPaid ? "Pagado" : "Pendiente (por cobrar)"}
+              </span>
+            </li>
           </ul>
           <div className="mt-5 flex gap-2">
             <Button
@@ -719,7 +728,11 @@ export function FinishAppointmentDialog({
               onClick={() => void doFinalize()}
             >
               <Check className="mr-2 h-4 w-4" />
-              {saving ? "Enviando…" : "Confirmar y enviar"}
+              {saving
+                ? "Enviando…"
+                : markPaid
+                  ? "Confirmar y enviar"
+                  : "Confirmar cierre (sin cobro)"}
             </Button>
           </div>
         </DialogContent>

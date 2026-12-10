@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, useRouteContext } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -23,7 +23,6 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   petsQuery,
-  ownersQuery,
   serviceMarginsQuery,
   monthFinanceQuery,
   monthClosesQuery,
@@ -43,9 +42,15 @@ import {
 import { WorkingLocationBar } from "@/components/working-location-bar";
 import { cop, dayKey, shortDate } from "@/lib/format";
 import {
+  REPORT_MODULE_LABEL,
+  REPORT_MODULE_ORDER,
+  modulesQueryParam,
+  viewMonthFinance,
+} from "@/lib/report-modules";
+import { cn } from "@/lib/utils";
+import {
   DollarSign,
   Dog,
-  Users,
   CalendarCheck,
   TrendingUp,
   Wallet,
@@ -58,7 +63,6 @@ import {
 import { requirePathAccess } from "@/lib/route-access";
 import { permissionsFor } from "@/lib/roles";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/panel/reportes")({
   beforeLoad: requirePathAccess("/panel/reportes"),
@@ -106,19 +110,48 @@ function Reportes() {
   const [tab, setTab] = useState("resumen");
   const [yearMonth, setYearMonth] = useState(currentYearMonth);
   const [reportLocationId, setReportLocationId] = useState(ALL_REPORTS);
+  const [reportMods, setReportMods] = useState<string[]>([]);
   const locationsQ = useQuery({ queryKey: ["locations"], queryFn: getLocations });
   const activeLocations = (locationsQ.data?.items ?? []).filter((x) => x.active);
   const scopedLocationId = reportLocationId === ALL_REPORTS ? null : reportLocationId;
   const selectedLocation =
     activeLocations.find((x) => x.id === reportLocationId) ?? activeLocations[0] ?? null;
+  const monthMetaQ = useQuery({
+    ...monthFinanceQuery(yearMonth, scopedLocationId),
+    enabled: canFinance,
+  });
+  const enabledMods = REPORT_MODULE_ORDER.filter((k) => monthMetaQ.data?.modules?.[k]);
+  useEffect(() => {
+    if (!enabledMods.length) return;
+    setReportMods((prev) => {
+      if (!prev.length) return [...enabledMods];
+      const kept = prev.filter((k) => enabledMods.includes(k));
+      return kept.length ? kept : [...enabledMods];
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- sync when module set changes
+  }, [enabledMods.join("|")]);
+  const selectedReportMods = reportMods.length ? reportMods : enabledMods;
+  const modulesCsv = modulesQueryParam(selectedReportMods, enabledMods);
+  const modScopeLabel =
+    !modulesCsv
+      ? "Todos los módulos"
+      : selectedReportMods.map((k) => REPORT_MODULE_LABEL[k as keyof typeof REPORT_MODULE_LABEL] || k).join(" + ");
 
   const range = useMemo(() => monthStartEnd(yearMonth), [yearMonth]);
 
+  const toggleReportMod = (key: string) => {
+    setReportMods((prev) => {
+      const base = prev.length ? prev : enabledMods;
+      if (base.includes(key)) {
+        const next = base.filter((x) => x !== key);
+        return next.length ? next : base;
+      }
+      return [...base, key];
+    });
+  };
+
   return (
-    <AppShell
-      title="Reportes"
-      subtitle="Margen de servicios, gastos y resultado del mes — no confundir margen con utilidad neta"
-    >
+    <AppShell title="Reportes" subtitle="Ingresos, costos y resultado del mes">
       {activeLocations.length ? (
         <WorkingLocationBar
           noun="Reportes"
@@ -131,18 +164,71 @@ function Reportes() {
       ) : null}
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <div className="space-y-1">
-          <Label className="text-xs">Mes</Label>
+          <Label htmlFor="reportes-mes" className="text-xs">
+            Mes
+          </Label>
           <Input
+            id="reportes-mes"
             type="month"
             className="h-10 w-44 rounded-xl"
             value={yearMonth}
             onChange={(e) => setYearMonth(e.target.value || currentYearMonth())}
           />
         </div>
+        <p className="pb-2 text-xs text-muted-foreground" aria-live="polite">
+          Alcance:{" "}
+          {reportLocationId === ALL_REPORTS
+            ? "Todas las sedes"
+            : selectedLocation?.name || "Sede"}
+          {" · "}
+          {modScopeLabel}
+          {" · "}
+          {yearMonth}
+        </p>
       </div>
+      {canFinance && enabledMods.length > 0 ? (
+        <div
+          className="mb-4 flex flex-wrap gap-2"
+          role="group"
+          aria-label="Filtrar por módulo"
+        >
+          <button
+            type="button"
+            className={cn(
+              "rounded-full border px-3 py-1 text-xs font-semibold",
+              !modulesCsv
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-border bg-card text-muted-foreground",
+            )}
+            aria-pressed={!modulesCsv}
+            onClick={() => setReportMods([...enabledMods])}
+          >
+            Todos
+          </button>
+          {enabledMods.map((k) => (
+            <button
+              key={k}
+              type="button"
+              className={cn(
+                "rounded-full border px-3 py-1 text-xs font-semibold",
+                selectedReportMods.includes(k)
+                  ? "border-primary bg-primary/10 text-primary"
+                  : "border-border bg-card text-muted-foreground",
+              )}
+              aria-pressed={selectedReportMods.includes(k)}
+              onClick={() => toggleReportMod(k)}
+            >
+              {REPORT_MODULE_LABEL[k]}
+            </button>
+          ))}
+        </div>
+      ) : null}
 
       <Tabs value={tab} onValueChange={setTab} className="space-y-4">
-        <TabsList className="flex h-auto flex-wrap gap-1">
+        <TabsList
+          className="flex h-auto flex-wrap gap-1"
+          aria-label="Secciones de reportes"
+        >
           <TabsTrigger value="resumen">Resumen</TabsTrigger>
           <TabsTrigger value="margen" disabled={!canFinance}>
             Margen servicios
@@ -163,6 +249,13 @@ function Reportes() {
             canFinance={canFinance}
             yearMonth={yearMonth}
             locationId={scopedLocationId}
+            locationLabel={
+              reportLocationId === ALL_REPORTS
+                ? "Todas las sedes"
+                : selectedLocation?.name || "Sede"
+            }
+            selectedMods={selectedReportMods}
+            modulesCsv={modulesCsv}
           />
         </TabsContent>
         <TabsContent value="margen" className="space-y-6">
@@ -184,11 +277,22 @@ function Reportes() {
           ) : null}
         </TabsContent>
         <TabsContent value="mes" className="space-y-6">
-          {canFinance ? <MesTab yearMonth={yearMonth} locationId={scopedLocationId} /> : null}
+          {canFinance ? (
+            <MesTab
+              yearMonth={yearMonth}
+              locationId={scopedLocationId}
+              selectedMods={selectedReportMods}
+              modulesCsv={modulesCsv}
+            />
+          ) : null}
         </TabsContent>
         <TabsContent value="cierre" className="space-y-6">
           {canFinance ? (
-            <CierreTab yearMonth={yearMonth} locationId={scopedLocationId} />
+            <CierreTab
+              yearMonth={yearMonth}
+              locationId={scopedLocationId}
+              modulesCsv={modulesCsv}
+            />
           ) : null}
         </TabsContent>
       </Tabs>
@@ -200,10 +304,16 @@ function ResumenTab({
   canFinance,
   yearMonth,
   locationId,
+  locationLabel,
+  selectedMods,
+  modulesCsv,
 }: {
   canFinance: boolean;
   yearMonth: string;
   locationId: string | null;
+  locationLabel: string;
+  selectedMods: string[];
+  modulesCsv?: string;
 }) {
   const range = useMemo(() => monthStartEnd(yearMonth), [yearMonth]);
   const monthQ = useQuery({
@@ -212,22 +322,40 @@ function ResumenTab({
   });
   const marginsQ = useQuery({
     ...serviceMarginsQuery(range.from, range.to, locationId),
-    enabled: canFinance,
+    enabled: canFinance && selectedMods.includes("spa"),
   });
   const pets = useQuery(petsQuery);
-  const owners = useQuery(ownersQuery);
 
-  const salesTotal = Number(monthQ.data?.sales?.total ?? 0);
+  const view = useMemo(
+    () => viewMonthFinance(monthQ.data, selectedMods),
+    [monthQ.data, selectedMods],
+  );
+  const modules = view.modules;
   const apptCount = Number(marginsQ.data?.summary?.appointments ?? 0);
+  const showSpaAppts = selectedMods.includes("spa");
 
   const trend = useMemo(() => {
-    const lines = marginsQ.data?.lines ?? [];
-    const byDay = new Map<string, number>();
-    for (const line of lines) {
-      const iso = line.starts_at || line.closed_at;
-      if (!iso) continue;
-      const key = dayKey(new Date(iso));
-      byDay.set(key, (byDay.get(key) ?? 0) + Number(line.revenue || 0));
+    const byIso = new Map<string, number>();
+    const add = (isoDay: string, amount: number) => {
+      if (!amount) return;
+      byIso.set(isoDay, (byIso.get(isoDay) ?? 0) + amount);
+    };
+    if (view.selected.includes("spa")) {
+      for (const line of marginsQ.data?.lines ?? []) {
+        const iso = line.starts_at || line.closed_at;
+        if (!iso) continue;
+        add(dayKey(new Date(iso)), Number(line.revenue || 0));
+      }
+    }
+    if (view.selected.includes("hotel")) {
+      for (const row of monthQ.data?.series?.hotel_by_day ?? []) {
+        add(String(row.day), Number(row.total || 0));
+      }
+    }
+    if (view.selected.includes("veterinary")) {
+      for (const row of monthQ.data?.series?.veterinary_by_day ?? []) {
+        add(String(row.day), Number(row.total || 0));
+      }
     }
     const days: { day: string; total: number }[] = [];
     const cursor = new Date(`${range.from}T12:00:00`);
@@ -236,47 +364,129 @@ function ResumenTab({
       const key = dayKey(cursor);
       days.push({
         day: shortDate(cursor.toISOString()),
-        total: byDay.get(key) ?? 0,
+        total: byIso.get(key) ?? 0,
       });
       cursor.setDate(cursor.getDate() + 1);
     }
     return days;
-  }, [marginsQ.data?.lines, range.from, range.to]);
+  }, [
+    view.selected,
+    marginsQ.data?.lines,
+    monthQ.data?.series,
+    range.from,
+    range.to,
+  ]);
 
   const pie = useMemo(() => {
-    return (marginsQ.data?.by_service ?? [])
-      .map((s) => ({ name: s.service_name, value: Number(s.revenue || 0) }))
-      .filter((s) => s.value > 0)
-      .slice(0, 5);
-  }, [marginsQ.data?.by_service]);
+    if (view.selected.length === 1 && view.selected[0] === "spa") {
+      return (marginsQ.data?.by_service ?? [])
+        .map((s) => ({ name: s.service_name, value: Number(s.revenue || 0) }))
+        .filter((s) => s.value > 0)
+        .slice(0, 5);
+    }
+    return view.selected
+      .map((k) => ({
+        name: REPORT_MODULE_LABEL[k as keyof typeof REPORT_MODULE_LABEL] || k,
+        value: Number(modules[k]?.revenue || 0),
+      }))
+      .filter((s) => s.value > 0);
+  }, [view.selected, marginsQ.data?.by_service, modules]);
 
   return (
     <>
       <p className="text-xs text-muted-foreground">
-        Vista del mes seleccionado (citas por día de agenda). El{" "}
-        <strong className="font-medium text-foreground">margen</strong> y los{" "}
-        <strong className="font-medium text-foreground">gastos fijos</strong> están en las otras
-        pestañas. Mascotas y clientes son totales del spa, no del mes.
+        {locationLabel}
+        {modulesCsv ? ` · ${view.selected.map((k) => REPORT_MODULE_LABEL[k as keyof typeof REPORT_MODULE_LABEL] || k).join(" + ")}` : " · todos los módulos"}
+        {" · "}
+        pendientes / por validar no entran
+        {!view.fixedInRo ? " · fijos fuera del RO (vista filtrada)" : ""}
       </p>
+      <p className="sr-only" aria-live="polite">
+        {canFinance
+          ? monthQ.isLoading
+            ? "Cargando resultado operativo"
+            : monthQ.isError
+              ? "Error al cargar finanzas del mes"
+              : `Resultado operativo ${cop(view.operatingResult)} · ${locationLabel} · ${yearMonth}`
+          : "Sin permiso de finanzas"}
+      </p>
+      {monthQ.isError ? (
+        <p className="text-sm text-destructive" role="alert">
+          {(monthQ.error as Error)?.message || "No se pudo cargar el mes"}
+        </p>
+      ) : null}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           icon={DollarSign}
           label={`Ingresos ${yearMonth}`}
-          value={canFinance ? (monthQ.isLoading ? "…" : cop(salesTotal)) : "—"}
+          value={canFinance ? (monthQ.isLoading ? "…" : cop(view.revenue)) : "—"}
           tone="accent"
         />
         <StatCard
+          icon={PiggyBank}
+          label="Resultado operativo"
+          value={
+            canFinance
+              ? monthQ.isLoading
+                ? "…"
+                : cop(view.operatingResult)
+              : "—"
+          }
+          tone="mint"
+        />
+        <StatCard
           icon={CalendarCheck}
-          label={`Citas finalizadas ${yearMonth}`}
-          value={canFinance ? (marginsQ.isLoading ? "…" : apptCount) : "—"}
+          label={`Citas cobradas ${yearMonth}`}
+          value={
+            canFinance
+              ? !showSpaAppts
+                ? "—"
+                : marginsQ.isLoading
+                  ? "…"
+                  : apptCount
+              : "—"
+          }
           tone="primary"
         />
-        <StatCard icon={Dog} label="Mascotas (total)" value={(pets.data ?? []).length} tone="mint" />
-        <StatCard icon={Users} label="Clientes (total)" value={(owners.data ?? []).length} tone="gold" />
+        <StatCard icon={Dog} label="Mascotas (total)" value={(pets.data ?? []).length} tone="gold" />
       </div>
+      {canFinance && view.selected.length > 0 ? (
+        <div
+          className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
+          aria-label="Subtotales por módulo"
+        >
+          {view.selected.map((k) => {
+              const block = modules[k];
+              if (!block) return null;
+              return (
+                <SectionCard key={k} title={REPORT_MODULE_LABEL[k as keyof typeof REPORT_MODULE_LABEL] || k}>
+                  <p
+                    className="text-2xl font-semibold tabular-nums text-primary"
+                    aria-live="polite"
+                  >
+                    {cop(block.subtotal)}
+                  </p>
+                  <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+                    <li className="flex justify-between gap-2">
+                      <span>Ingresos</span>
+                      <span className="tabular-nums text-foreground">{cop(block.revenue)}</span>
+                    </li>
+                    <li className="flex justify-between gap-2">
+                      <span>Costos / fees</span>
+                      <span className="tabular-nums text-foreground">{cop(block.cost)}</span>
+                    </li>
+                  </ul>
+                  {block.note ? (
+                    <p className="mt-2 text-[11px] text-muted-foreground">{block.note}</p>
+                  ) : null}
+                </SectionCard>
+              );
+            })}
+        </div>
+      ) : null}
 
       <div className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
-        <SectionCard title={`Ingresos por día de agenda (${yearMonth})`}>
+        <SectionCard title={`Ingresos por día (${yearMonth})`}>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={trend}>
@@ -288,12 +498,28 @@ function ResumenTab({
               </LineChart>
             </ResponsiveContainer>
           </div>
+          <ul className="mt-2 max-h-28 space-y-1 overflow-y-auto text-xs text-muted-foreground">
+            {trend
+              .filter((d) => d.total > 0)
+              .map((d) => (
+                <li key={d.day} className="flex justify-between gap-2">
+                  <span>{d.day}</span>
+                  <span className="tabular-nums text-foreground">{cop(d.total)}</span>
+                </li>
+              ))}
+          </ul>
         </SectionCard>
-        <SectionCard title={`Ingresos por servicio (${yearMonth})`}>
+        <SectionCard
+          title={
+            view.selected.length === 1 && view.selected[0] === "spa"
+              ? `Por servicio spa (${yearMonth})`
+              : `Por módulo (${yearMonth})`
+          }
+        >
           <div className="h-64">
             {pie.length === 0 ? (
               <p className="flex h-full items-center justify-center text-sm text-muted-foreground">
-                Sin citas finalizadas en este mes.
+                Sin ingresos en la selección.
               </p>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
@@ -309,6 +535,16 @@ function ResumenTab({
               </ResponsiveContainer>
             )}
           </div>
+          {pie.length > 0 ? (
+            <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+              {pie.map((s) => (
+                <li key={s.name} className="flex justify-between gap-2">
+                  <span className="truncate">{s.name}</span>
+                  <span className="tabular-nums text-foreground">{cop(s.value)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </SectionCard>
       </div>
     </>
@@ -331,10 +567,7 @@ function MargenTab({
   return (
     <>
       <p className="text-xs text-muted-foreground">
-        Por cada cita finalizada: lo cobrado menos insumos y menos la comisión del groomer (si su
-        pago es % o mixto en Personal). El rango usa el día en que se cerró el servicio (Bogotá);
-        la agenda queda abajo, en chico. Tocá una fila del detalle para ver el desglose. Arriendo y
-        luz van en Gastos fijos, no acá.
+        Citas cerradas · cobrado − insumos − comisión. Tocá una fila para el desglose.
       </p>
       {q.isLoading ? <p className="text-sm text-muted-foreground">Cargando…</p> : null}
       {q.isError ? (
@@ -400,7 +633,7 @@ function MargenTab({
               {!q.data?.by_service?.length ? (
                 <tr>
                   <td colSpan={6} className="py-6 text-center text-muted-foreground">
-                    Sin citas finalizadas en este mes.
+                    Sin citas cobradas en este mes.
                   </td>
                 </tr>
               ) : null}
@@ -691,26 +924,19 @@ function FijosTab({
 
   return (
     <>
-      <p className="text-xs text-muted-foreground">
-        Cada gasto es de una sede o de toda la instalación. En un local, el resultado
-        resta solo los de esa sede.
-      </p>
       {monthClosed ? (
         <p className="rounded-2xl border border-border bg-secondary/40 px-4 py-3 text-sm text-muted-foreground">
-          Este mes está <strong className="text-foreground">cerrado</strong>. Los gastos quedan
-          en solo lectura.
+          Mes cerrado · gastos en solo lectura.
         </p>
       ) : null}
       {locationId ? (
         <p className="rounded-2xl border border-border bg-secondary/40 px-4 py-3 text-sm text-muted-foreground">
-          Los que dicen «Toda la instalación» no entran en este local. Asignalos a la sede
-          para que el arriendo cuente acá.
+          Asigná el gasto a esta sede para incluirlo en el resultado.
         </p>
       ) : null}
       {hasNomina && staffOnPayroll ? (
         <p className="rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
-          Hay una línea <strong>Nómina</strong> y también gente en Personal con pago fijo o mixto.
-          El sueldo de esa gente ya se liquida en Personal: Nómina acá es solo quien no tiene ficha.
+          Nómina acá = quien no tiene ficha en Personal.
         </p>
       ) : null}
       <StatCard icon={Wallet} label={`Total gastos ${yearMonth}`} value={cop(total)} tone="gold" />
@@ -893,13 +1119,24 @@ function PnlLine({
   );
 }
 
-function MesTab({ yearMonth, locationId }: { yearMonth: string; locationId: string | null }) {
+function MesTab({
+  yearMonth,
+  locationId,
+  selectedMods,
+  modulesCsv,
+}: {
+  yearMonth: string;
+  locationId: string | null;
+  selectedMods: string[];
+  modulesCsv?: string;
+}) {
   const q = useQuery(monthFinanceQuery(yearMonth, locationId));
   const [pdfBusy, setPdfBusy] = useState(false);
   const d = q.data;
+  const view = useMemo(() => viewMonthFinance(d, selectedMods), [d, selectedMods]);
   const sm = d?.service_margins;
   const costs = d?.cost_breakdown;
-  const includeFixed = d?.fixed_costs.included_in_operating !== false;
+  const includeFixed = view.fixedInRo && d?.fixed_costs.included_in_operating !== false;
   const insumos = costs?.insumos ?? sm?.materials_cost ?? 0;
   const profesionales = costs?.profesionales ?? sm?.labor_cost ?? 0;
   const fijos = includeFixed ? (costs?.fijos ?? d?.fixed_costs.total ?? 0) : 0;
@@ -933,11 +1170,11 @@ function MesTab({ yearMonth, locationId }: { yearMonth: string; locationId: stri
     <>
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-xs text-muted-foreground flex-1 min-w-[16rem]">
-          Cómo cierra el mes: las citas se imputan al día de agenda (no al día de cierre). Cobrado en
-          servicios − insumos − comisión de groomer = margen de citas. Luego extras de vitrina,
-          mostrador, gastos fijos, la tarifa del medio (costo) y el cargo a cliente por canales
-          (ingreso). El margen de canales = cargo − tarifa. El prorrateo de fijos por cita es solo un
-          indicador.
+          RO ={" "}
+          {view.allSelected
+            ? "módulos ON − fijos"
+            : `suma de ${view.selected.map((k) => REPORT_MODULE_LABEL[k as keyof typeof REPORT_MODULE_LABEL] || k).join(" + ")} (sin fijos)`}
+          . Pendientes / por validar no entran.
         </p>
         {d?.closed ? (
           <span className="rounded-full bg-secondary px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
@@ -956,7 +1193,7 @@ function MesTab({ yearMonth, locationId }: { yearMonth: string; locationId: stri
           onClick={async () => {
             setPdfBusy(true);
             try {
-              await downloadMonthFinancePdf(yearMonth, locationId, "download");
+              await downloadMonthFinancePdf(yearMonth, locationId, "download", modulesCsv);
               toast.success("PDF descargado");
             } catch (e) {
               toast.error((e as Error)?.message || "No se pudo generar el PDF");
@@ -970,8 +1207,7 @@ function MesTab({ yearMonth, locationId }: { yearMonth: string; locationId: stri
       </div>
       {locationId ? (
         <p className="rounded-2xl border border-border bg-secondary/40 px-4 py-3 text-sm text-muted-foreground">
-          {d?.indicators.note ||
-            "Vista de una sede: el resultado resta solo los gastos de este local."}
+          {d?.indicators.note || "Solo gastos de esta sede."}
         </p>
       ) : null}
       {q.isLoading ? <p className="text-sm text-muted-foreground">Cargando…</p> : null}
@@ -1011,7 +1247,7 @@ function MesTab({ yearMonth, locationId }: { yearMonth: string; locationId: stri
             <StatCard
               icon={PiggyBank}
               label="Resultado operativo"
-              value={cop(d.operating_result)}
+              value={cop(view.operatingResult)}
               tone="mint"
             />
           </div>
@@ -1110,51 +1346,81 @@ function MesTab({ yearMonth, locationId }: { yearMonth: string; locationId: stri
             </SectionCard>
 
             <SectionCard title="Cuenta del mes">
-              <PnlLine label="Cobrado en servicios" amount={sm.revenue} />
-              <PnlLine label="Insumos" amount={insumos} kind="cost" />
-              <PnlLine label="Profesionales (groomer)" amount={profesionales} kind="cost" />
-              <PnlLine label="Margen de citas" amount={sm.contribution_margin} kind="total" />
-              {extrasRev > 0 ? (
-                <>
-                  <PnlLine label="Adicionales cobrados" amount={extrasRev} />
-                  <PnlLine label="Costo de compra (adicionales)" amount={extrasCost} kind="cost" />
-                  <PnlLine label="Margen adicionales" amount={extrasMargin} />
-                  {extrasCost === 0 ? (
-                    <p className="pl-3 text-[11px] text-muted-foreground">
-                      Sin costo de compra: el extra no está ligado a un ítem de inventario, o el
-                      precio de compra está en 0.
+              {view.selected.map((key) => {
+                const block = view.modules[key];
+                if (!block) return null;
+                const label =
+                  REPORT_MODULE_LABEL[key as keyof typeof REPORT_MODULE_LABEL] || key;
+                return (
+                  <div key={key} className="mb-3 border-b border-border/50 pb-2 last:border-0">
+                    <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      {label}
                     </p>
+                    <PnlLine label="Ingresos" amount={block.revenue} />
+                    <PnlLine label="Costos / fees" amount={block.cost} kind="cost" />
+                    <PnlLine label={`Subtotal ${label}`} amount={block.subtotal} kind="total" />
+                    {block.note ? (
+                      <p className="pl-3 text-[11px] text-muted-foreground">{block.note}</p>
+                    ) : null}
+                  </div>
+                );
+              })}
+              {view.selected.includes("spa") ? (
+                <>
+                  <PnlLine label="Cobrado en servicios (spa)" amount={sm.revenue} />
+                  <PnlLine label="Insumos" amount={insumos} kind="cost" />
+                  <PnlLine label="Profesionales (groomer)" amount={profesionales} kind="cost" />
+                  <PnlLine label="Margen de citas" amount={sm.contribution_margin} kind="total" />
+                  {extrasRev > 0 ? (
+                    <>
+                      <PnlLine label="Adicionales cobrados" amount={extrasRev} />
+                      <PnlLine label="Costo de compra (adicionales)" amount={extrasCost} kind="cost" />
+                      <PnlLine label="Margen adicionales" amount={extrasMargin} />
+                    </>
+                  ) : null}
+                  <PnlLine label="Ventas de mostrador" amount={d.sales.mostrador} />
+                  {(d.sales.mostrador_cost ?? 0) > 0 || d.sales.mostrador > 0 ? (
+                    <PnlLine
+                      label="Costo de compra (mostrador)"
+                      amount={d.sales.mostrador_cost ?? 0}
+                      kind="cost"
+                      indent
+                    />
                   ) : null}
                 </>
               ) : null}
-              <PnlLine label="Ventas de mostrador" amount={d.sales.mostrador} />
-              {(d.sales.mostrador_cost ?? 0) > 0 || d.sales.mostrador > 0 ? (
+              {view.selected.includes("hotel") && (d.sales.hotel ?? 0) > 0 ? (
+                <PnlLine label="Ventas hotel (cobradas)" amount={d.sales.hotel ?? 0} />
+              ) : null}
+              {view.selected.includes("veterinary") &&
+              (d.veterinary_charges?.cobradas ?? 0) > 0 ? (
                 <PnlLine
-                  label="Costo de compra (mostrador)"
-                  amount={d.sales.mostrador_cost ?? 0}
-                  kind="cost"
-                  indent
+                  label="Cargos veterinaria cobrados"
+                  amount={d.veterinary_charges?.cobradas ?? 0}
                 />
               ) : null}
-              <PnlLine label="Gastos fijos" amount={fijos} kind="cost" />
-              {fijoLines.map((ln) => (
-                <PnlLine key={ln.id} label={ln.label} amount={ln.amount} kind="cost" indent />
-              ))}
-              <PnlLine label="Cargo canales (cliente)" amount={canalesCargo} />
-              <PnlLine label="Tarifa de medios (costo)" amount={medios} kind="cost" />
-              {medioLines.map((ln) => (
-                <PnlLine
-                  key={ln.code}
-                  label={ln.label}
-                  amount={ln.commission}
-                  kind="cost"
-                  indent
-                />
-              ))}
-              {(canalesCargo > 0 || medios > 0) ? (
-                <PnlLine label="Margen de canales" amount={canalesMargen} />
+              {includeFixed ? (
+                <>
+                  <PnlLine label="Gastos fijos" amount={fijos} kind="cost" />
+                  {fijoLines.map((ln) => (
+                    <PnlLine key={ln.id} label={ln.label} amount={ln.amount} kind="cost" indent />
+                  ))}
+                </>
+              ) : (
+                <p className="pl-3 text-[11px] text-muted-foreground">
+                  Vista filtrada: gastos fijos no restan al RO.
+                </p>
+              )}
+              {view.allSelected ? (
+                <>
+                  <PnlLine label="Cargo canales (cliente)" amount={canalesCargo} />
+                  <PnlLine label="Tarifa de medios (costo)" amount={medios} kind="cost" />
+                  {(canalesCargo > 0 || medios > 0) ? (
+                    <PnlLine label="Margen de canales" amount={canalesMargen} />
+                  ) : null}
+                </>
               ) : null}
-              <PnlLine label="Resultado operativo" amount={d.operating_result} kind="total" />
+              <PnlLine label="Resultado operativo" amount={view.operatingResult} kind="total" />
             </SectionCard>
           </div>
 
@@ -1194,9 +1460,11 @@ function MesTab({ yearMonth, locationId }: { yearMonth: string; locationId: stri
 function CierreTab({
   yearMonth,
   locationId,
+  modulesCsv,
 }: {
   yearMonth: string;
   locationId: string | null;
+  modulesCsv?: string;
 }) {
   const qc = useQueryClient();
   const monthQ = useQuery(monthFinanceQuery(yearMonth, locationId));
@@ -1229,7 +1497,7 @@ function CierreTab({
   const downloadPdf = async () => {
     setPdfBusy(true);
     try {
-      await downloadMonthFinancePdf(yearMonth, locationId, "download");
+      await downloadMonthFinancePdf(yearMonth, locationId, "download", modulesCsv);
       toast.success("PDF descargado");
     } catch (e) {
       toast.error((e as Error)?.message || "No se pudo generar el PDF");
@@ -1241,8 +1509,7 @@ function CierreTab({
   return (
     <>
       <p className="text-xs text-muted-foreground">
-        Cerrar el mes guarda un snapshot de las reglas de medios y del resultado. Después, los
-        cambios en Configuración no reescriben este periodo. La nómina de staff sigue en Personal.
+        Al cerrar se congela el resultado y las reglas de medios de este mes.
       </p>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -1282,11 +1549,8 @@ function CierreTab({
         <StatCard icon={Wallet} label="Gastos fijos" value={cop(Number(fijos))} tone="gold" />
       </div>
 
-      <SectionCard title={`Checklist — ${yearMonth}`}>
+      <SectionCard title={`Cerrar ${yearMonth}`}>
         <ul className="space-y-2 text-sm">
-          <li>✓ Revisá gastos del mes en la pestaña Gastos</li>
-          <li>✓ Revisá margen / resultado del mes</li>
-          <li>✓ Se guardará snapshot de reglas de medios vigentes</li>
           <li className="flex items-start gap-2">
             <input
               id="confirm-close"

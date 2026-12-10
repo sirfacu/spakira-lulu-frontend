@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900" viewBox="0 0 1200 900" role="img" aria-label="SpaPerros — imagen de portada">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fff8e7"/>
+      <stop offset="100%" stop-color="#ffe082"/>
+    </linearGradient>
+    <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.12"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="900" fill="url(#bg)"/>
+  <circle cx="1100" cy="-40" r="260" fill="#f59e0b" opacity="0.08"/>
+  <circle cx="-60" cy="820" r="220" fill="#b45309" opacity="0.12"/>
+  <rect x="64" y="64" width="520" height="772" rx="36" fill="url(#panel)" stroke="#78350f" stroke-opacity="0.08"/>
+  <text x="104" y="180" font-family="Georgia, 'Times New Roman', serif" font-size="28" fill="#78350f" opacity="0.55" letter-spacing="3">PORTADA DEMO</text>
+  <text x="104" y="260" font-family="Georgia, 'Times New Roman', serif" font-size="64" font-weight="700" fill="#78350f">SpaPerros</text>
+  <text x="104" y="320" font-family="system-ui, sans-serif" font-size="24" fill="#78350f" opacity="0.7">Identidad local · sin fotos Spa Kira</text>
+  <rect x="104" y="360" width="120" height="8" rx="4" fill="#b45309"/>
+  
+        <g transform="translate(760,220)">
+          <path d="M120 0 L40 160 H120 L60 320 L220 120 H130 L200 0 Z" fill="#f59e0b" opacity="0.95"/>
+          <circle cx="40" cy="300" r="48" fill="#b45309" opacity="0.35"/>
+          <circle cx="260" cy="80" r="36" fill="#78350f" opacity="0.12"/>
+        </g>
+</svg>

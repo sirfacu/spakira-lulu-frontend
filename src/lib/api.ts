@@ -18,6 +18,8 @@ let meCache: {
     modules_custom?: boolean;
     veterinary_enabled?: boolean;
     veterinary_capabilities?: string[];
+    hotel_enabled?: boolean;
+    hotel_capabilities?: string[];
   };
 } | null = null;
 
@@ -391,7 +393,7 @@ export function logout() {
 
 /**
  * Normaliza URLs de fotos locales (/uploads/…) al API base actual.
- * Deja intactas URLs de S3 / CloudFront.
+ * Deja intactas S3 / CloudFront y paths estáticos del FE (p.ej. /demo-tenants/, /icons/).
  */
 export function resolveMediaUrl(url: string | null | undefined): string {
   if (!url?.trim()) return "";
@@ -399,7 +401,7 @@ export function resolveMediaUrl(url: string | null | undefined): string {
   if (/amazonaws\.com|cloudfront\.net/i.test(trimmed)) return trimmed;
   const match = trimmed.match(/(\/uploads\/.+)$/);
   if (match) return `${getApiBase()}${match[1]}`;
-  if (trimmed.startsWith("/")) return `${getApiBase()}${trimmed}`;
+  // Estáticos del front (Vite public/) — no pasar por /api.
   return trimmed;
 }
 

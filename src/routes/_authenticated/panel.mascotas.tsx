@@ -44,7 +44,7 @@ import {
   openAppointmentInvoice,
   type Pet,
 } from "@/lib/spa-queries";
-import { shortDate, statusMeta, time, cop, ageLabelFromLifeDate } from "@/lib/format";
+import { appointmentStatusMeta, shortDate, time, cop, ageLabelFromLifeDate } from "@/lib/format";
 import { appointmentShowsChargedPrice, PENDING_SERVICE_PRICE_LABEL } from "@/lib/service-pricing";
 import { requirePathAccess } from "@/lib/route-access";
 import { permissionsFor } from "@/lib/roles";
@@ -735,7 +735,7 @@ function Mascotas() {
                 </h3>
                 <ul className="mt-3 space-y-2">
                   {(historyQ.data ?? []).map((a) => {
-                    const meta = statusMeta(a.status);
+                    const meta = appointmentStatusMeta(a.status, a.paid_at);
                     return (
                       <li
                         key={`${a.kind}-${a.id}`}

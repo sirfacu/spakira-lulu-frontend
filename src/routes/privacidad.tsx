@@ -9,11 +9,11 @@ import {
 export const Route = createFileRoute("/privacidad")({
   head: () => ({
     meta: [
-      { title: "Política de privacidad | Spa Kira" },
+      { title: "Política de privacidad" },
       {
         name: "description",
         content:
-          "Política de tratamiento de datos personales de Spa Kira, conforme a la Ley 1581 de 2012 (Colombia).",
+          "Política de tratamiento de datos personales, conforme a la Ley 1581 de 2012 (Colombia).",
       },
     ],
   }),
@@ -22,10 +22,13 @@ export const Route = createFileRoute("/privacidad")({
 
 function PrivacidadPage() {
   const { data: biz } = usePublicBusiness();
-  const trade = biz?.trade_name?.trim() || "Spa Kira";
-  const place = biz?.address?.trim() || "Bogotá, Colombia";
-  const email = biz?.contact_email?.trim() || "spakiraluxury@e-mac.co";
-  const site = (biz?.site_url?.trim() || "https://spakira.e-mac.co").replace(/\/$/, "");
+  const trade = biz?.trade_name?.trim() || "este negocio";
+  const place = biz?.address?.trim() || "Colombia";
+  const email = biz?.contact_email?.trim() || "";
+  const site = (biz?.site_url?.trim() || (typeof window !== "undefined" ? window.location.origin : "")).replace(
+    /\/$/,
+    "",
+  );
   const termsHref = resolveLegalHref(biz?.terms_url, DEFAULT_TERMS_PATH);
   const pdfHref = biz?.privacy_pdf_url?.trim() || null;
   const wa = biz?.whatsapp?.trim();
@@ -39,7 +42,7 @@ function PrivacidadPage() {
       <h2>1. Responsable del tratamiento</h2>
       <p>
         El responsable del tratamiento de los datos personales es{" "}
-        <strong>{trade}</strong> (en adelante, “Spa Kira”), con operación en {place}.
+        <strong>{trade}</strong> (en adelante, “el Responsable”), con operación en {place}.
         Canal de contacto para habeas data y soporte:{" "}
         <a href={`mailto:${email}`}>{email}</a>
         {wa ? (

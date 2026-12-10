@@ -97,15 +97,21 @@ export const STATUS = {
     className: "bg-gold/25 text-gold-foreground border-gold/50",
   },
   finalizada: {
-    label: "Listo y pagado",
-    hint: "Servicio cerrado, cobro registrado. La mascota ya fue entregada o puede retirarse.",
-    className: "bg-mint/25 text-mint-foreground border-mint/50",
+    label: "Cerrado · por cobrar",
+    hint: "Servicio listo. Todavía falta validar el cobro; no entra al resultado operativo.",
+    className: "bg-gold/25 text-gold-foreground border-gold/50",
   },
   cancelada: {
     label: "Cancelada",
     hint: "Este turno ya no se realiza.",
     className: "bg-destructive/12 text-destructive border-destructive/30",
   },
+} as const;
+
+const FINALIZADA_PAID = {
+  label: "Cerrado · pagado",
+  hint: "Servicio cerrado y pago validado. Entra al resultado operativo del mes.",
+  className: "bg-mint/25 text-mint-foreground border-mint/50",
 } as const;
 
 export type StatusKey = keyof typeof STATUS;
@@ -121,6 +127,53 @@ export const normalizeStatus = (s: string | null | undefined): StatusKey => {
 };
 
 export const statusMeta = (s: string | null | undefined) => STATUS[normalizeStatus(s)];
+
+/** Label de cita: `finalizada` sin paid_at ≠ cobrada. */
+export function appointmentStatusMeta(
+  status: string | null | undefined,
+  paidAt?: string | Date | null,
+) {
+  const key = normalizeStatus(status);
+  if (key === "finalizada" && paidAt) return FINALIZADA_PAID;
+  return STATUS[key];
+}
+
+/** Badge de pago en Ventas (cita/mostrador/hotel). */
+export function salePaymentMeta(s: {
+  payment_method?: string | null;
+  payment_status?: string | null;
+  appointment_paid_at?: string | Date | null;
+  payment_evidence_url?: string | null;
+}) {
+  const method = (s.payment_method || "").toLowerCase();
+  const inv = (s.payment_status || "").toLowerCase();
+  if (method === "pendiente" || inv === "pendiente") {
+    if (s.payment_evidence_url) {
+      return {
+        label: "Por validar",
+        hint: "Hay comprobante; falta validar el cobro.",
+        className: "bg-sky/25 text-sky-foreground border-sky/40",
+      };
+    }
+    return {
+      label: "Por cobrar",
+      hint: "Venta registrada sin cobro validado.",
+      className: "bg-gold/25 text-gold-foreground border-gold/50",
+    };
+  }
+  if (inv === "pagado" || s.appointment_paid_at || (method && method !== "pendiente")) {
+    return {
+      label: "Pagado",
+      hint: "Cobro validado o medio no pendiente.",
+      className: "bg-mint/25 text-mint-foreground border-mint/50",
+    };
+  }
+  return {
+    label: "Por cobrar",
+    hint: "Sin estado de pago claro.",
+    className: "bg-gold/25 text-gold-foreground border-gold/50",
+  };
+}
 
 /** Progreso 0–1 de una cita en proceso según starts_at + duration_min. */
 export function appointmentProgress(

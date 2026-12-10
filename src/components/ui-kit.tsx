@@ -79,16 +79,25 @@ export function StatusPill({
   className: string;
   hint?: string;
 }) {
+  const hintId = hint ? `status-pill-hint-${label.replace(/\s+/g, "-").toLowerCase()}` : undefined;
   return (
-    <span
-      title={hint}
-      className={cn(
-        "inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium capitalize",
-        hint ? "cursor-help" : "",
-        className,
-      )}
-    >
-      {label}
+    <span className="inline-flex flex-col items-start gap-0.5">
+      <span
+        title={hint}
+        aria-describedby={hintId}
+        className={cn(
+          "inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium capitalize",
+          hint ? "cursor-help" : "",
+          className,
+        )}
+      >
+        {label}
+      </span>
+      {hint ? (
+        <span id={hintId} className="sr-only">
+          {hint}
+        </span>
+      ) : null}
     </span>
   );
 }

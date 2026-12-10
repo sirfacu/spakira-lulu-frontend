@@ -192,6 +192,85 @@ export function veterinarySections(
   });
 }
 
+/** Hotel/colegio: admin con flag, o colaborador con hotel.operate. */
+export function canAccessHotel(
+  user:
+    | {
+        role?: string | null;
+        hotel_enabled?: boolean;
+        hotel_capabilities?: string[];
+      }
+    | null
+    | undefined,
+): boolean {
+  if (!user?.hotel_enabled) return false;
+  const role = normalizeRole(user.role);
+  if (role === "admin") return true;
+  if (role !== "colaborador") return false;
+  return (user.hotel_capabilities ?? []).includes("hotel.operate");
+}
+
+/** Submenú Hotel: Ocupación + Configuración (Habitaciones / Tarifas / Plantillas). */
+export const HOTEL_SECTIONS = [
+  {
+    id: "ocupacion",
+    path: "/panel/hotel",
+    label: "Ocupación",
+    capabilities: ["hotel.operate"] as const,
+  },
+  {
+    id: "recepcion",
+    path: "/panel/hotel/recepcion",
+    label: "Recepción",
+    capabilities: ["hotel.operate"] as const,
+  },
+  {
+    id: "habitaciones",
+    path: "/panel/hotel/configuracion/habitaciones",
+    label: "Habitaciones",
+    capabilities: ["hotel.operate"] as const,
+    adminOnly: true,
+    group: "config" as const,
+  },
+  {
+    id: "tarifas",
+    path: "/panel/hotel/configuracion/tarifas",
+    label: "Tarifas",
+    capabilities: ["hotel.operate"] as const,
+    adminOnly: true,
+    group: "config" as const,
+  },
+  {
+    id: "plantillas",
+    path: "/panel/hotel/configuracion/plantillas",
+    label: "Plantillas",
+    capabilities: ["hotel.operate"] as const,
+    adminOnly: true,
+    group: "config" as const,
+  },
+] as const;
+
+export function hotelSections(
+  user:
+    | {
+        role?: string | null;
+        hotel_enabled?: boolean;
+        hotel_capabilities?: string[];
+      }
+    | null
+    | undefined,
+) {
+  if (!canAccessHotel(user)) return [];
+  const role = normalizeRole(user?.role);
+  if (role === "cliente") return [];
+  const caps = new Set(user?.hotel_capabilities ?? []);
+  return HOTEL_SECTIONS.filter((section) => {
+    if ("adminOnly" in section && section.adminOnly && role !== "admin") return false;
+    if (role === "admin") return true;
+    return section.capabilities.some((capability) => caps.has(capability));
+  });
+}
+
 export function moduleIdForPath(pathname: string): string | undefined {
   if (pathname === "/panel" || pathname === "/panel/") return "dashboard";
   const hit = PANEL_MODULES.find(

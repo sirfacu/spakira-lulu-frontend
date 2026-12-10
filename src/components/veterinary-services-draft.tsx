@@ -245,7 +245,7 @@ export function VeterinaryServicesDraft() {
   });
   const rows = services.data ?? [];
   return (
-    <AppShell title="Servicios" subtitle="Cada ficha se abre al hacer clic. La imagen es la que ve el home.">
+    <AppShell title="Servicios" subtitle="Fichas de servicio (imagen del home)">
       <div className="grid gap-6 lg:grid-cols-2">
         <GroupWindow
           title="Cirugías"

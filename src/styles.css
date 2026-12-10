@@ -366,8 +366,10 @@ html:has([data-env-banner]) {
     border-color: var(--color-border);
   }
 
-  html,
-  body {
+  /* Cursores marca Spa Kira: solo si html[data-brand-cursors="kira"].
+     Otros tenants (demos) usan cursor del sistema — evita sangrado de marca. */
+  html[data-brand-cursors="kira"],
+  html[data-brand-cursors="kira"] body {
     cursor: url("/spa-kira-cursores-web/kira-normal.png") 8 8, auto;
   }
 
@@ -385,70 +387,71 @@ html:has([data-env-banner]) {
   }
 }
 
-/* Debe ir en utilities para ganar a Tailwind (cursor-pointer → pointer). */
+/* Debe ir en utilities para ganar a Tailwind (cursor-pointer → pointer).
+   Scoped a Spa Kira vía html[data-brand-cursors="kira"]. */
 @layer utilities {
-  .cursor-auto {
+  html[data-brand-cursors="kira"] .cursor-auto {
     cursor: url("/spa-kira-cursores-web/kira-normal.png") 8 8, auto;
   }
-  .cursor-default {
+  html[data-brand-cursors="kira"] .cursor-default {
     cursor: url("/spa-kira-cursores-web/kira-normal.png") 8 8, auto;
   }
-  .cursor-pointer {
+  html[data-brand-cursors="kira"] .cursor-pointer {
     cursor: url("/spa-kira-cursores-web/kira-pointer.png") 8 8, pointer;
   }
-  .cursor-text {
+  html[data-brand-cursors="kira"] .cursor-text {
     cursor: url("/spa-kira-cursores-web/kira-text.png") 8 8, text;
   }
-  .cursor-move {
+  html[data-brand-cursors="kira"] .cursor-move {
     cursor: url("/spa-kira-cursores-web/kira-move.png") 8 8, move;
   }
-  .cursor-not-allowed {
+  html[data-brand-cursors="kira"] .cursor-not-allowed {
     cursor: url("/spa-kira-cursores-web/kira-not-allowed.png") 8 8, not-allowed;
   }
-  .cursor-wait,
-  .is-loading,
-  .loading {
+  html[data-brand-cursors="kira"] .cursor-wait,
+  html[data-brand-cursors="kira"] .is-loading,
+  html[data-brand-cursors="kira"] .loading {
     cursor: url("/spa-kira-cursores-web/kira-loading.png") 8 8, wait;
   }
 
-  a,
-  button,
-  [role="button"],
-  label[for],
-  select,
-  summary {
+  html[data-brand-cursors="kira"] a,
+  html[data-brand-cursors="kira"] button,
+  html[data-brand-cursors="kira"] [role="button"],
+  html[data-brand-cursors="kira"] label[for],
+  html[data-brand-cursors="kira"] select,
+  html[data-brand-cursors="kira"] summary {
     cursor: url("/spa-kira-cursores-web/kira-pointer.png") 8 8, pointer;
   }
-  a:hover {
+  html[data-brand-cursors="kira"] a:hover {
     cursor: url("/spa-kira-cursores-web/kira-link.png") 8 8, pointer;
   }
-  button:active,
-  [role="button"]:active {
+  html[data-brand-cursors="kira"] button:active,
+  html[data-brand-cursors="kira"] [role="button"]:active {
     cursor: url("/spa-kira-cursores-web/kira-click.png") 8 8, pointer;
   }
-  [draggable="true"] {
+  html[data-brand-cursors="kira"] [draggable="true"] {
     cursor: url("/spa-kira-cursores-web/kira-move.png") 8 8, move;
   }
-  input,
-  textarea,
-  [contenteditable="true"] {
+  html[data-brand-cursors="kira"] input,
+  html[data-brand-cursors="kira"] textarea,
+  html[data-brand-cursors="kira"] [contenteditable="true"] {
     cursor: url("/spa-kira-cursores-web/kira-text.png") 8 8, text;
   }
-  :disabled,
-  [aria-disabled="true"] {
+  html[data-brand-cursors="kira"] :disabled,
+  html[data-brand-cursors="kira"] [aria-disabled="true"] {
     cursor: url("/spa-kira-cursores-web/kira-not-allowed.png") 8 8, not-allowed;
   }
 
-  .kira-pet-select {
+  html[data-brand-cursors="kira"] .kira-pet-select {
     cursor: url("/spa-kira-cursores-web/kira-pet.png") 8 8, pointer;
   }
-  .kira-calendar {
+  html[data-brand-cursors="kira"] .kira-calendar {
     cursor: url("/spa-kira-cursores-web/kira-calendar.png") 8 8, pointer;
   }
-  .kira-save {
+  html[data-brand-cursors="kira"] .kira-save {
     cursor: url("/spa-kira-cursores-web/kira-save.png") 8 8, pointer;
   }
-  .kira-delete {
+  html[data-brand-cursors="kira"] .kira-delete {
     cursor: url("/spa-kira-cursores-web/kira-delete.png") 8 8, pointer;
   }
 }

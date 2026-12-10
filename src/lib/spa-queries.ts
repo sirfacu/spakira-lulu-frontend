@@ -351,6 +351,9 @@ export type Sale = {
   appointment_id?: string | null;
   invoice_id?: string | null;
   invoice_number?: string | null;
+  /** Factura vinculada (cita); null en muchas ventas hotel/mostrador. */
+  payment_status?: string | null;
+  appointment_paid_at?: string | null;
   pet_name?: string | null;
   service_name?: string | null;
   payment_method_label?: string | null;
@@ -1786,6 +1789,23 @@ export async function markAppointmentReady(appointmentId: string) {
   );
 }
 
+export async function markAppointmentPaid(
+  appointmentId: string,
+  input?: { payment_method?: string; payment_evidence_url?: string | null },
+) {
+  return api<{
+    ok: boolean;
+    id?: string;
+    ready_at?: string | null;
+    paid_at?: string | null;
+    status?: string;
+    already_paid?: boolean;
+  }>(`/appointments/${appointmentId}/mark-paid`, {
+    method: "POST",
+    body: JSON.stringify(input ?? {}),
+  });
+}
+
 export async function completeAppointment(
   id: string,
   input: {
@@ -2768,13 +2788,37 @@ export type FinanceMonthClose = {
   notes?: string | null;
 };
 
+export type MonthFinanceModuleBlock = {
+  revenue: number;
+  cost: number;
+  fees: number;
+  subtotal: number;
+  note?: string | null;
+};
+
 export type MonthFinanceSummary = {
   year_month: string;
   location_id?: string | null;
+  module?: string | null;
+  modules_filter?: string[] | null;
+  modules_enabled?: string[];
+  modules?: Record<string, MonthFinanceModuleBlock>;
+  series?: {
+    hotel_by_day?: { day: string; total: number }[];
+    veterinary_by_day?: { day: string; total: number }[];
+  };
   closed?: boolean;
   close?: FinanceMonthClose | null;
   service_margins: ServiceMarginsResponse["summary"];
-  sales: { cita: number; mostrador: number; mostrador_cost?: number; mostrador_margin?: number; total: number };
+  sales: {
+    cita: number;
+    mostrador: number;
+    hotel?: number;
+    mostrador_cost?: number;
+    mostrador_margin?: number;
+    total: number;
+  };
+  veterinary_charges?: { cobradas: number };
   fixed_costs: {
     total: number;
     entries: FixedCostEntry[];
@@ -2789,6 +2833,7 @@ export type MonthFinanceSummary = {
     by_method: {
       code: string;
       label: string;
+      source?: string;
       sales_count: number;
       charged: number;
       commission: number;
@@ -2888,13 +2933,23 @@ export function appointmentCostDetailQuery(appointmentId: string | null) {
   });
 }
 
-export function monthFinanceQuery(yearMonth: string, locationId?: string | null) {
+export function monthFinanceQuery(
+  yearMonth: string,
+  locationId?: string | null,
+  modulesCsv?: string | null,
+) {
   const loc = financeLocationParam(locationId);
+  const mods = (modulesCsv || "").trim() || "";
   return queryOptions({
-    queryKey: ["finance-month", yearMonth, loc || "todas"],
+    queryKey: ["finance-month", yearMonth, loc || "todas", mods || "all"],
     queryFn: () => {
-      const q = loc ? `?location_id=${encodeURIComponent(loc)}` : "";
-      return api<MonthFinanceSummary>(`/finance/month/${yearMonth}${q}`);
+      const q = new URLSearchParams();
+      if (loc) q.set("location_id", loc);
+      if (mods) q.set("modules", mods);
+      const qs = q.toString();
+      return api<MonthFinanceSummary>(
+        `/finance/month/${yearMonth}${qs ? `?${qs}` : ""}`,
+      );
     },
   });
 }
@@ -2930,11 +2985,16 @@ export async function downloadMonthFinancePdf(
   yearMonth: string,
   locationId?: string | null,
   mode: "view" | "download" = "download",
+  modulesCsv?: string | null,
 ) {
   const loc = financeLocationParam(locationId);
-  const q = loc ? `?location_id=${encodeURIComponent(loc)}` : "";
+  const q = new URLSearchParams();
+  if (loc) q.set("location_id", loc);
+  const mods = (modulesCsv || "").trim();
+  if (mods) q.set("modules", mods);
+  const qs = q.toString();
   const { blob, filename } = await fetchAuthPdf(
-    `/finance/month/${encodeURIComponent(yearMonth)}/pdf${q}`,
+    `/finance/month/${encodeURIComponent(yearMonth)}/pdf${qs ? `?${qs}` : ""}`,
   );
   return openPdfBlob(blob, filename || `informe-financiero-${yearMonth}.pdf`, mode);
 }

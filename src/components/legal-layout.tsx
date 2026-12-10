@@ -29,7 +29,7 @@ const MONTHS_ES = [
 ];
 
 export function formatLegalDate(iso?: string | null): string {
-  if (!iso) return "26 de agosto de 2026";
+  if (!iso) return "la fecha indicada en el negocio";
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso.trim());
   if (!m) return iso;
   const day = Number(m[3]);
@@ -94,8 +94,8 @@ export function LegalLayout({
   children: ReactNode;
   biz?: PublicBusinessSettings | null | undefined;
 }) {
-  const trade = biz?.trade_name?.trim() || "Spa Kira";
-  const place = biz?.address?.trim() || "Bogotá, Colombia";
+  const trade = biz?.trade_name?.trim() || "este negocio";
+  const place = biz?.address?.trim() || "Colombia";
   const logo = biz?.logo_url?.trim() || LOGO_SRC;
   const since = formatLegalDate(biz?.legal_effective_from);
   const showPdf = !!(pdfHref && pdfHref.trim());

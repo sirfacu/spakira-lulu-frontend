@@ -13,7 +13,7 @@ import {
   CartesianGrid,
 } from "recharts";
 import { AppShell } from "@/components/app-shell";
-import { StatCard, SectionCard, Empty } from "@/components/ui-kit";
+import { StatCard, SectionCard, Empty, StatusPill } from "@/components/ui-kit";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -46,7 +46,7 @@ import {
   type PromoValidate,
 } from "@/lib/spa-queries";
 import type { BoldChannel } from "@/lib/bold-payment-message";
-import { cop, dayKey, shortDate } from "@/lib/format";
+import { cop, dayKey, salePaymentMeta, shortDate } from "@/lib/format";
 import { paymentChargeBreakdown } from "@/lib/payment-fee";
 import { requirePathAccess } from "@/lib/route-access";
 import { isActiveSale, permissionsFor } from "@/lib/roles";
@@ -325,9 +325,7 @@ function Ventas() {
         <TabsContent value="rapida" className="mt-5">
           <SectionCard title="Nueva venta">
             <p className="mb-4 text-sm text-muted-foreground">
-              Mostrador es un humano del sistema, sin login. Sirve para galletas, collares u
-              otro ítem de vitrina que alguien compra sin cita. También podés cargarlo a un
-              cliente de la agenda.
+              Cliente «Mostrador» o uno de la agenda.
             </p>
             <div className="grid gap-4 md:grid-cols-4">
               <Select value={ownerId} onValueChange={setOwnerId}>
@@ -540,11 +538,14 @@ function Ventas() {
                         <th className="py-3 font-semibold">Cliente</th>
                         <th className="py-3 font-semibold">Vendedor</th>
                         <th className="py-3 font-semibold">Método</th>
+                        <th className="py-3 font-semibold">Cobro</th>
                         <th className="py-3 text-right font-semibold">Total</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {all.map((s) => (
+                      {all.map((s) => {
+                        const payMeta = salePaymentMeta(s);
+                        return (
                         <tr
                           key={s.id}
                           className="cursor-pointer border-b border-border/60 last:border-0 hover:bg-secondary/40"
@@ -554,9 +555,13 @@ function Ventas() {
                           <td className="py-3 text-muted-foreground">
                             {s.source === "cita"
                               ? s.service_name
-                                ? `Servicio${s.pet_name ? ` · ${s.pet_name}` : ""}`
-                                : "Servicio"
-                              : "Mostrador"}
+                                ? `Spa · Servicio${s.pet_name ? ` · ${s.pet_name}` : ""}`
+                                : "Spa · Servicio"
+                              : s.source === "hotel"
+                                ? "Hotel"
+                                : s.source === "veterinary" || s.source === "veterinaria"
+                                  ? "Veterinaria"
+                                  : "Spa · Mostrador"}
                           </td>
                           <td className="py-3 font-medium text-foreground">
                             {s.owners?.full_name ?? "—"}
@@ -565,9 +570,17 @@ function Ventas() {
                           <td className="py-3 text-muted-foreground">
                             {s.payment_method_label || s.payment_method}
                           </td>
+                          <td className="py-3">
+                            <StatusPill
+                              label={payMeta.label}
+                              className={payMeta.className}
+                              hint={payMeta.hint}
+                            />
+                          </td>
                           <td className="py-3 text-right font-semibold text-accent">{cop(s.total)}</td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -634,10 +647,15 @@ function Ventas() {
                   {shortDate(saleDetail.sold_at)}
                 </p>
                 <p>
-                  <span className="text-muted-foreground">Origen · </span>
+                  <span className="text-muted-foreground">Módulo · </span>
                   {saleDetail.source === "cita"
-                    ? `Servicio${saleDetail.pet_name ? ` · ${saleDetail.pet_name}` : ""}`
-                    : "Mostrador"}
+                    ? `Spa · Servicio${saleDetail.pet_name ? ` · ${saleDetail.pet_name}` : ""}`
+                    : saleDetail.source === "hotel"
+                      ? "Hotel"
+                      : saleDetail.source === "veterinary" ||
+                          saleDetail.source === "veterinaria"
+                        ? "Veterinaria"
+                        : "Spa · Mostrador"}
                 </p>
                 <p>
                   <span className="text-muted-foreground">Cliente · </span>
@@ -653,6 +671,14 @@ function Ventas() {
                   <span className="text-muted-foreground">Pago · </span>
                   {saleDetail.payment_method_label || saleDetail.payment_method}
                 </p>
+                <div className="flex items-center gap-2">
+                  <span className="text-muted-foreground">Cobro · </span>
+                  <StatusPill
+                    label={salePaymentMeta(saleDetail).label}
+                    className={salePaymentMeta(saleDetail).className}
+                    hint={salePaymentMeta(saleDetail).hint}
+                  />
+                </div>
                 {(saleDetail.payment_commission ?? 0) > 0 ? (
                   <p>
                     <span className="text-muted-foreground">Tarifa del medio (costo) · </span>

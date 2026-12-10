@@ -19,6 +19,7 @@ import { Route as AuthenticatedPanelIndexRouteImport } from './routes/_authentic
 import { Route as AuthenticatedPanelAgendaRouteImport } from './routes/_authenticated/panel.agenda'
 import { Route as AuthenticatedPanelCompletarRouteImport } from './routes/_authenticated/panel.completar'
 import { Route as AuthenticatedPanelConfiguracionRouteImport } from './routes/_authenticated/panel.configuracion'
+import { Route as AuthenticatedPanelHotelRouteImport } from './routes/_authenticated/panel.hotel'
 import { Route as AuthenticatedPanelInventarioRouteImport } from './routes/_authenticated/panel.inventario'
 import { Route as AuthenticatedPanelMascotasRouteImport } from './routes/_authenticated/panel.mascotas'
 import { Route as AuthenticatedPanelPermisosRouteImport } from './routes/_authenticated/panel.permisos'
@@ -29,6 +30,11 @@ import { Route as AuthenticatedPanelPropietariosRouteImport } from './routes/_au
 import { Route as AuthenticatedPanelRazasRouteImport } from './routes/_authenticated/panel.razas'
 import { Route as AuthenticatedPanelReportesRouteImport } from './routes/_authenticated/panel.reportes'
 import { Route as AuthenticatedPanelVentasRouteImport } from './routes/_authenticated/panel.ventas'
+import { Route as AuthenticatedPanelHotelIndexRouteImport } from './routes/_authenticated/panel.hotel.index'
+import { Route as AuthenticatedPanelHotelHabitacionesRouteImport } from './routes/_authenticated/panel.hotel.habitaciones'
+import { Route as AuthenticatedPanelHotelHoyRouteImport } from './routes/_authenticated/panel.hotel.hoy'
+import { Route as AuthenticatedPanelHotelRecepcionRouteImport } from './routes/_authenticated/panel.hotel.recepcion'
+import { Route as AuthenticatedPanelHotelTarifasRouteImport } from './routes/_authenticated/panel.hotel.tarifas'
 import { Route as AuthenticatedPanelVeterinariaAgendaRouteImport } from './routes/_authenticated/panel.veterinaria.agenda'
 import { Route as AuthenticatedPanelVeterinariaConsultasRouteImport } from './routes/_authenticated/panel.veterinaria.consultas'
 import { Route as AuthenticatedPanelVeterinariaHospitalizacionRouteImport } from './routes/_authenticated/panel.veterinaria.hospitalizacion'
@@ -36,6 +42,9 @@ import { Route as AuthenticatedPanelVeterinariaOrdenesRouteImport } from './rout
 import { Route as AuthenticatedPanelVeterinariaPlantillasRouteImport } from './routes/_authenticated/panel.veterinaria.plantillas'
 import { Route as AuthenticatedPanelVeterinariaServiciosRouteImport } from './routes/_authenticated/panel.veterinaria.servicios'
 import { Route as AuthenticatedPanelVeterinariaTarifasRouteImport } from './routes/_authenticated/panel.veterinaria.tarifas'
+import { Route as AuthenticatedPanelHotelConfiguracionHabitacionesRouteImport } from './routes/_authenticated/panel.hotel.configuracion.habitaciones'
+import { Route as AuthenticatedPanelHotelConfiguracionPlantillasRouteImport } from './routes/_authenticated/panel.hotel.configuracion.plantillas'
+import { Route as AuthenticatedPanelHotelConfiguracionTarifasRouteImport } from './routes/_authenticated/panel.hotel.configuracion.tarifas'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -89,6 +98,11 @@ const AuthenticatedPanelConfiguracionRoute =
     path: '/panel/configuracion',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedPanelHotelRoute = AuthenticatedPanelHotelRouteImport.update({
+  id: '/panel/hotel',
+  path: '/panel/hotel',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedPanelInventarioRoute =
   AuthenticatedPanelInventarioRouteImport.update({
     id: '/panel/inventario',
@@ -148,6 +162,36 @@ const AuthenticatedPanelVentasRoute =
     path: '/panel/ventas',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedPanelHotelIndexRoute =
+  AuthenticatedPanelHotelIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => AuthenticatedPanelHotelRoute,
+  } as any)
+const AuthenticatedPanelHotelHabitacionesRoute =
+  AuthenticatedPanelHotelHabitacionesRouteImport.update({
+    id: '/habitaciones',
+    path: '/habitaciones',
+    getParentRoute: () => AuthenticatedPanelHotelRoute,
+  } as any)
+const AuthenticatedPanelHotelHoyRoute =
+  AuthenticatedPanelHotelHoyRouteImport.update({
+    id: '/hoy',
+    path: '/hoy',
+    getParentRoute: () => AuthenticatedPanelHotelRoute,
+  } as any)
+const AuthenticatedPanelHotelRecepcionRoute =
+  AuthenticatedPanelHotelRecepcionRouteImport.update({
+    id: '/recepcion',
+    path: '/recepcion',
+    getParentRoute: () => AuthenticatedPanelHotelRoute,
+  } as any)
+const AuthenticatedPanelHotelTarifasRoute =
+  AuthenticatedPanelHotelTarifasRouteImport.update({
+    id: '/tarifas',
+    path: '/tarifas',
+    getParentRoute: () => AuthenticatedPanelHotelRoute,
+  } as any)
 const AuthenticatedPanelVeterinariaAgendaRoute =
   AuthenticatedPanelVeterinariaAgendaRouteImport.update({
     id: '/panel/veterinaria/agenda',
@@ -190,6 +234,24 @@ const AuthenticatedPanelVeterinariaTarifasRoute =
     path: '/panel/veterinaria/tarifas',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedPanelHotelConfiguracionHabitacionesRoute =
+  AuthenticatedPanelHotelConfiguracionHabitacionesRouteImport.update({
+    id: '/configuracion/habitaciones',
+    path: '/configuracion/habitaciones',
+    getParentRoute: () => AuthenticatedPanelHotelRoute,
+  } as any)
+const AuthenticatedPanelHotelConfiguracionPlantillasRoute =
+  AuthenticatedPanelHotelConfiguracionPlantillasRouteImport.update({
+    id: '/configuracion/plantillas',
+    path: '/configuracion/plantillas',
+    getParentRoute: () => AuthenticatedPanelHotelRoute,
+  } as any)
+const AuthenticatedPanelHotelConfiguracionTarifasRoute =
+  AuthenticatedPanelHotelConfiguracionTarifasRouteImport.update({
+    id: '/configuracion/tarifas',
+    path: '/configuracion/tarifas',
+    getParentRoute: () => AuthenticatedPanelHotelRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -200,6 +262,7 @@ export interface FileRoutesByFullPath {
   '/panel/agenda': typeof AuthenticatedPanelAgendaRoute
   '/panel/completar': typeof AuthenticatedPanelCompletarRoute
   '/panel/configuracion': typeof AuthenticatedPanelConfiguracionRoute
+  '/panel/hotel': typeof AuthenticatedPanelHotelRouteWithChildren
   '/panel/inventario': typeof AuthenticatedPanelInventarioRoute
   '/panel/mascotas': typeof AuthenticatedPanelMascotasRoute
   '/panel/permisos': typeof AuthenticatedPanelPermisosRoute
@@ -211,6 +274,10 @@ export interface FileRoutesByFullPath {
   '/panel/reportes': typeof AuthenticatedPanelReportesRoute
   '/panel/ventas': typeof AuthenticatedPanelVentasRoute
   '/panel/': typeof AuthenticatedPanelIndexRoute
+  '/panel/hotel/habitaciones': typeof AuthenticatedPanelHotelHabitacionesRoute
+  '/panel/hotel/hoy': typeof AuthenticatedPanelHotelHoyRoute
+  '/panel/hotel/recepcion': typeof AuthenticatedPanelHotelRecepcionRoute
+  '/panel/hotel/tarifas': typeof AuthenticatedPanelHotelTarifasRoute
   '/panel/veterinaria/agenda': typeof AuthenticatedPanelVeterinariaAgendaRoute
   '/panel/veterinaria/consultas': typeof AuthenticatedPanelVeterinariaConsultasRoute
   '/panel/veterinaria/hospitalizacion': typeof AuthenticatedPanelVeterinariaHospitalizacionRoute
@@ -218,6 +285,10 @@ export interface FileRoutesByFullPath {
   '/panel/veterinaria/plantillas': typeof AuthenticatedPanelVeterinariaPlantillasRoute
   '/panel/veterinaria/servicios': typeof AuthenticatedPanelVeterinariaServiciosRoute
   '/panel/veterinaria/tarifas': typeof AuthenticatedPanelVeterinariaTarifasRoute
+  '/panel/hotel/': typeof AuthenticatedPanelHotelIndexRoute
+  '/panel/hotel/configuracion/habitaciones': typeof AuthenticatedPanelHotelConfiguracionHabitacionesRoute
+  '/panel/hotel/configuracion/plantillas': typeof AuthenticatedPanelHotelConfiguracionPlantillasRoute
+  '/panel/hotel/configuracion/tarifas': typeof AuthenticatedPanelHotelConfiguracionTarifasRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -239,6 +310,10 @@ export interface FileRoutesByTo {
   '/panel/reportes': typeof AuthenticatedPanelReportesRoute
   '/panel/ventas': typeof AuthenticatedPanelVentasRoute
   '/panel': typeof AuthenticatedPanelIndexRoute
+  '/panel/hotel/habitaciones': typeof AuthenticatedPanelHotelHabitacionesRoute
+  '/panel/hotel/hoy': typeof AuthenticatedPanelHotelHoyRoute
+  '/panel/hotel/recepcion': typeof AuthenticatedPanelHotelRecepcionRoute
+  '/panel/hotel/tarifas': typeof AuthenticatedPanelHotelTarifasRoute
   '/panel/veterinaria/agenda': typeof AuthenticatedPanelVeterinariaAgendaRoute
   '/panel/veterinaria/consultas': typeof AuthenticatedPanelVeterinariaConsultasRoute
   '/panel/veterinaria/hospitalizacion': typeof AuthenticatedPanelVeterinariaHospitalizacionRoute
@@ -246,6 +321,10 @@ export interface FileRoutesByTo {
   '/panel/veterinaria/plantillas': typeof AuthenticatedPanelVeterinariaPlantillasRoute
   '/panel/veterinaria/servicios': typeof AuthenticatedPanelVeterinariaServiciosRoute
   '/panel/veterinaria/tarifas': typeof AuthenticatedPanelVeterinariaTarifasRoute
+  '/panel/hotel': typeof AuthenticatedPanelHotelIndexRoute
+  '/panel/hotel/configuracion/habitaciones': typeof AuthenticatedPanelHotelConfiguracionHabitacionesRoute
+  '/panel/hotel/configuracion/plantillas': typeof AuthenticatedPanelHotelConfiguracionPlantillasRoute
+  '/panel/hotel/configuracion/tarifas': typeof AuthenticatedPanelHotelConfiguracionTarifasRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -258,6 +337,7 @@ export interface FileRoutesById {
   '/_authenticated/panel/agenda': typeof AuthenticatedPanelAgendaRoute
   '/_authenticated/panel/completar': typeof AuthenticatedPanelCompletarRoute
   '/_authenticated/panel/configuracion': typeof AuthenticatedPanelConfiguracionRoute
+  '/_authenticated/panel/hotel': typeof AuthenticatedPanelHotelRouteWithChildren
   '/_authenticated/panel/inventario': typeof AuthenticatedPanelInventarioRoute
   '/_authenticated/panel/mascotas': typeof AuthenticatedPanelMascotasRoute
   '/_authenticated/panel/permisos': typeof AuthenticatedPanelPermisosRoute
@@ -269,6 +349,10 @@ export interface FileRoutesById {
   '/_authenticated/panel/reportes': typeof AuthenticatedPanelReportesRoute
   '/_authenticated/panel/ventas': typeof AuthenticatedPanelVentasRoute
   '/_authenticated/panel/': typeof AuthenticatedPanelIndexRoute
+  '/_authenticated/panel/hotel/habitaciones': typeof AuthenticatedPanelHotelHabitacionesRoute
+  '/_authenticated/panel/hotel/hoy': typeof AuthenticatedPanelHotelHoyRoute
+  '/_authenticated/panel/hotel/recepcion': typeof AuthenticatedPanelHotelRecepcionRoute
+  '/_authenticated/panel/hotel/tarifas': typeof AuthenticatedPanelHotelTarifasRoute
   '/_authenticated/panel/veterinaria/agenda': typeof AuthenticatedPanelVeterinariaAgendaRoute
   '/_authenticated/panel/veterinaria/consultas': typeof AuthenticatedPanelVeterinariaConsultasRoute
   '/_authenticated/panel/veterinaria/hospitalizacion': typeof AuthenticatedPanelVeterinariaHospitalizacionRoute
@@ -276,6 +360,10 @@ export interface FileRoutesById {
   '/_authenticated/panel/veterinaria/plantillas': typeof AuthenticatedPanelVeterinariaPlantillasRoute
   '/_authenticated/panel/veterinaria/servicios': typeof AuthenticatedPanelVeterinariaServiciosRoute
   '/_authenticated/panel/veterinaria/tarifas': typeof AuthenticatedPanelVeterinariaTarifasRoute
+  '/_authenticated/panel/hotel/': typeof AuthenticatedPanelHotelIndexRoute
+  '/_authenticated/panel/hotel/configuracion/habitaciones': typeof AuthenticatedPanelHotelConfiguracionHabitacionesRoute
+  '/_authenticated/panel/hotel/configuracion/plantillas': typeof AuthenticatedPanelHotelConfiguracionPlantillasRoute
+  '/_authenticated/panel/hotel/configuracion/tarifas': typeof AuthenticatedPanelHotelConfiguracionTarifasRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -288,6 +376,7 @@ export interface FileRouteTypes {
     | '/panel/agenda'
     | '/panel/completar'
     | '/panel/configuracion'
+    | '/panel/hotel'
     | '/panel/inventario'
     | '/panel/mascotas'
     | '/panel/permisos'
@@ -299,6 +388,10 @@ export interface FileRouteTypes {
     | '/panel/reportes'
     | '/panel/ventas'
     | '/panel/'
+    | '/panel/hotel/habitaciones'
+    | '/panel/hotel/hoy'
+    | '/panel/hotel/recepcion'
+    | '/panel/hotel/tarifas'
     | '/panel/veterinaria/agenda'
     | '/panel/veterinaria/consultas'
     | '/panel/veterinaria/hospitalizacion'
@@ -306,6 +399,10 @@ export interface FileRouteTypes {
     | '/panel/veterinaria/plantillas'
     | '/panel/veterinaria/servicios'
     | '/panel/veterinaria/tarifas'
+    | '/panel/hotel/'
+    | '/panel/hotel/configuracion/habitaciones'
+    | '/panel/hotel/configuracion/plantillas'
+    | '/panel/hotel/configuracion/tarifas'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -327,6 +424,10 @@ export interface FileRouteTypes {
     | '/panel/reportes'
     | '/panel/ventas'
     | '/panel'
+    | '/panel/hotel/habitaciones'
+    | '/panel/hotel/hoy'
+    | '/panel/hotel/recepcion'
+    | '/panel/hotel/tarifas'
     | '/panel/veterinaria/agenda'
     | '/panel/veterinaria/consultas'
     | '/panel/veterinaria/hospitalizacion'
@@ -334,6 +435,10 @@ export interface FileRouteTypes {
     | '/panel/veterinaria/plantillas'
     | '/panel/veterinaria/servicios'
     | '/panel/veterinaria/tarifas'
+    | '/panel/hotel'
+    | '/panel/hotel/configuracion/habitaciones'
+    | '/panel/hotel/configuracion/plantillas'
+    | '/panel/hotel/configuracion/tarifas'
   id:
     | '__root__'
     | '/'
@@ -345,6 +450,7 @@ export interface FileRouteTypes {
     | '/_authenticated/panel/agenda'
     | '/_authenticated/panel/completar'
     | '/_authenticated/panel/configuracion'
+    | '/_authenticated/panel/hotel'
     | '/_authenticated/panel/inventario'
     | '/_authenticated/panel/mascotas'
     | '/_authenticated/panel/permisos'
@@ -356,6 +462,10 @@ export interface FileRouteTypes {
     | '/_authenticated/panel/reportes'
     | '/_authenticated/panel/ventas'
     | '/_authenticated/panel/'
+    | '/_authenticated/panel/hotel/habitaciones'
+    | '/_authenticated/panel/hotel/hoy'
+    | '/_authenticated/panel/hotel/recepcion'
+    | '/_authenticated/panel/hotel/tarifas'
     | '/_authenticated/panel/veterinaria/agenda'
     | '/_authenticated/panel/veterinaria/consultas'
     | '/_authenticated/panel/veterinaria/hospitalizacion'
@@ -363,6 +473,10 @@ export interface FileRouteTypes {
     | '/_authenticated/panel/veterinaria/plantillas'
     | '/_authenticated/panel/veterinaria/servicios'
     | '/_authenticated/panel/veterinaria/tarifas'
+    | '/_authenticated/panel/hotel/'
+    | '/_authenticated/panel/hotel/configuracion/habitaciones'
+    | '/_authenticated/panel/hotel/configuracion/plantillas'
+    | '/_authenticated/panel/hotel/configuracion/tarifas'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -446,6 +560,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPanelConfiguracionRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/panel/hotel': {
+      id: '/_authenticated/panel/hotel'
+      path: '/panel/hotel'
+      fullPath: '/panel/hotel'
+      preLoaderRoute: typeof AuthenticatedPanelHotelRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/panel/inventario': {
       id: '/_authenticated/panel/inventario'
       path: '/panel/inventario'
@@ -516,6 +637,41 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPanelVentasRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/panel/hotel/': {
+      id: '/_authenticated/panel/hotel/'
+      path: '/'
+      fullPath: '/panel/hotel/'
+      preLoaderRoute: typeof AuthenticatedPanelHotelIndexRouteImport
+      parentRoute: typeof AuthenticatedPanelHotelRoute
+    }
+    '/_authenticated/panel/hotel/habitaciones': {
+      id: '/_authenticated/panel/hotel/habitaciones'
+      path: '/habitaciones'
+      fullPath: '/panel/hotel/habitaciones'
+      preLoaderRoute: typeof AuthenticatedPanelHotelHabitacionesRouteImport
+      parentRoute: typeof AuthenticatedPanelHotelRoute
+    }
+    '/_authenticated/panel/hotel/hoy': {
+      id: '/_authenticated/panel/hotel/hoy'
+      path: '/hoy'
+      fullPath: '/panel/hotel/hoy'
+      preLoaderRoute: typeof AuthenticatedPanelHotelHoyRouteImport
+      parentRoute: typeof AuthenticatedPanelHotelRoute
+    }
+    '/_authenticated/panel/hotel/recepcion': {
+      id: '/_authenticated/panel/hotel/recepcion'
+      path: '/recepcion'
+      fullPath: '/panel/hotel/recepcion'
+      preLoaderRoute: typeof AuthenticatedPanelHotelRecepcionRouteImport
+      parentRoute: typeof AuthenticatedPanelHotelRoute
+    }
+    '/_authenticated/panel/hotel/tarifas': {
+      id: '/_authenticated/panel/hotel/tarifas'
+      path: '/tarifas'
+      fullPath: '/panel/hotel/tarifas'
+      preLoaderRoute: typeof AuthenticatedPanelHotelTarifasRouteImport
+      parentRoute: typeof AuthenticatedPanelHotelRoute
+    }
     '/_authenticated/panel/veterinaria/agenda': {
       id: '/_authenticated/panel/veterinaria/agenda'
       path: '/panel/veterinaria/agenda'
@@ -565,13 +721,68 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPanelVeterinariaTarifasRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/panel/hotel/configuracion/habitaciones': {
+      id: '/_authenticated/panel/hotel/configuracion/habitaciones'
+      path: '/configuracion/habitaciones'
+      fullPath: '/panel/hotel/configuracion/habitaciones'
+      preLoaderRoute: typeof AuthenticatedPanelHotelConfiguracionHabitacionesRouteImport
+      parentRoute: typeof AuthenticatedPanelHotelRoute
+    }
+    '/_authenticated/panel/hotel/configuracion/plantillas': {
+      id: '/_authenticated/panel/hotel/configuracion/plantillas'
+      path: '/configuracion/plantillas'
+      fullPath: '/panel/hotel/configuracion/plantillas'
+      preLoaderRoute: typeof AuthenticatedPanelHotelConfiguracionPlantillasRouteImport
+      parentRoute: typeof AuthenticatedPanelHotelRoute
+    }
+    '/_authenticated/panel/hotel/configuracion/tarifas': {
+      id: '/_authenticated/panel/hotel/configuracion/tarifas'
+      path: '/configuracion/tarifas'
+      fullPath: '/panel/hotel/configuracion/tarifas'
+      preLoaderRoute: typeof AuthenticatedPanelHotelConfiguracionTarifasRouteImport
+      parentRoute: typeof AuthenticatedPanelHotelRoute
+    }
   }
 }
+
+interface AuthenticatedPanelHotelRouteChildren {
+  AuthenticatedPanelHotelHabitacionesRoute: typeof AuthenticatedPanelHotelHabitacionesRoute
+  AuthenticatedPanelHotelHoyRoute: typeof AuthenticatedPanelHotelHoyRoute
+  AuthenticatedPanelHotelRecepcionRoute: typeof AuthenticatedPanelHotelRecepcionRoute
+  AuthenticatedPanelHotelTarifasRoute: typeof AuthenticatedPanelHotelTarifasRoute
+  AuthenticatedPanelHotelIndexRoute: typeof AuthenticatedPanelHotelIndexRoute
+  AuthenticatedPanelHotelConfiguracionHabitacionesRoute: typeof AuthenticatedPanelHotelConfiguracionHabitacionesRoute
+  AuthenticatedPanelHotelConfiguracionPlantillasRoute: typeof AuthenticatedPanelHotelConfiguracionPlantillasRoute
+  AuthenticatedPanelHotelConfiguracionTarifasRoute: typeof AuthenticatedPanelHotelConfiguracionTarifasRoute
+}
+
+const AuthenticatedPanelHotelRouteChildren: AuthenticatedPanelHotelRouteChildren =
+  {
+    AuthenticatedPanelHotelHabitacionesRoute:
+      AuthenticatedPanelHotelHabitacionesRoute,
+    AuthenticatedPanelHotelHoyRoute: AuthenticatedPanelHotelHoyRoute,
+    AuthenticatedPanelHotelRecepcionRoute:
+      AuthenticatedPanelHotelRecepcionRoute,
+    AuthenticatedPanelHotelTarifasRoute: AuthenticatedPanelHotelTarifasRoute,
+    AuthenticatedPanelHotelIndexRoute: AuthenticatedPanelHotelIndexRoute,
+    AuthenticatedPanelHotelConfiguracionHabitacionesRoute:
+      AuthenticatedPanelHotelConfiguracionHabitacionesRoute,
+    AuthenticatedPanelHotelConfiguracionPlantillasRoute:
+      AuthenticatedPanelHotelConfiguracionPlantillasRoute,
+    AuthenticatedPanelHotelConfiguracionTarifasRoute:
+      AuthenticatedPanelHotelConfiguracionTarifasRoute,
+  }
+
+const AuthenticatedPanelHotelRouteWithChildren =
+  AuthenticatedPanelHotelRoute._addFileChildren(
+    AuthenticatedPanelHotelRouteChildren,
+  )
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedPanelAgendaRoute: typeof AuthenticatedPanelAgendaRoute
   AuthenticatedPanelCompletarRoute: typeof AuthenticatedPanelCompletarRoute
   AuthenticatedPanelConfiguracionRoute: typeof AuthenticatedPanelConfiguracionRoute
+  AuthenticatedPanelHotelRoute: typeof AuthenticatedPanelHotelRouteWithChildren
   AuthenticatedPanelInventarioRoute: typeof AuthenticatedPanelInventarioRoute
   AuthenticatedPanelMascotasRoute: typeof AuthenticatedPanelMascotasRoute
   AuthenticatedPanelPermisosRoute: typeof AuthenticatedPanelPermisosRoute
@@ -596,6 +807,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedPanelAgendaRoute: AuthenticatedPanelAgendaRoute,
   AuthenticatedPanelCompletarRoute: AuthenticatedPanelCompletarRoute,
   AuthenticatedPanelConfiguracionRoute: AuthenticatedPanelConfiguracionRoute,
+  AuthenticatedPanelHotelRoute: AuthenticatedPanelHotelRouteWithChildren,
   AuthenticatedPanelInventarioRoute: AuthenticatedPanelInventarioRoute,
   AuthenticatedPanelMascotasRoute: AuthenticatedPanelMascotasRoute,
   AuthenticatedPanelPermisosRoute: AuthenticatedPanelPermisosRoute,
