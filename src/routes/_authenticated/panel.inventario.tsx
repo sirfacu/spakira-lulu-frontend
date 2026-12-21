@@ -64,7 +64,7 @@ import {
   storesTotalContent,
 } from "@/lib/inventory-qty";
 import { requirePathAccess } from "@/lib/route-access";
-import { permissionsFor } from "@/lib/roles";
+import { inventoryModulesForUser, permissionsFor } from "@/lib/roles";
 import { isWearCategory, normalizeCategory } from "@/lib/service-material-role";
 import { inventoryLineValue, needsSalePrice, purchaseCostNoun } from "@/lib/inventory-pricing";
 import { WorkingLocationBar } from "@/components/working-location-bar";
@@ -332,8 +332,10 @@ function Inventario() {
   const navigate = useNavigate({ from: "/_authenticated/panel/inventario" });
   const search = useSearch({ from: "/_authenticated/panel/inventario" });
   const canSeeInventoryValue = permissionsFor(user?.role).isAdmin;
-  const vetInventoryOn = Boolean(user?.veterinary_enabled);
-  const hotelInventoryOn = Boolean(user?.hotel_enabled);
+  // Chips = módulos que la persona opera (vet.* / hotel.operate / admin), no solo flags del tenant.
+  const operableModules = inventoryModulesForUser(user);
+  const vetInventoryOn = operableModules.includes("veterinary");
+  const hotelInventoryOn = operableModules.includes("hotel");
   const inventoryModule: InventoryModuleFilter =
     vetInventoryOn && search.modulo === "veterinary"
       ? "veterinary"

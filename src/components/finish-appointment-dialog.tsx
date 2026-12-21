@@ -193,10 +193,13 @@ export function FinishAppointmentDialog({
   const selectedPay = (payMethods.data ?? []).find((m) => m.code === paymentMethod);
   const charge = paymentChargeBreakdown(netTotal, selectedPay);
 
+  const isBold = isBoldPaymentMethod(selectedPay);
+  const needsEvidenceCheck = Boolean(selectedPay?.require_evidence) && !isBold;
+
   useEffect(() => {
-    if (!isBoldPaymentMethod(selectedPay)) return;
-    setMarkPaid(boldChannel === "device");
-  }, [selectedPay, boldChannel]);
+    if (isBold || needsEvidenceCheck) setMarkPaid(false);
+    else setMarkPaid(true);
+  }, [isBold, needsEvidenceCheck, boldChannel]);
 
   useEffect(() => {
     if (!open || !ownerId || grandTotal <= 0 || manualPromo) {
@@ -314,6 +317,7 @@ export function FinishAppointmentDialog({
         })),
         payment_method: paymentMethod,
         payment_status: markPaid ? "pagado" : "pendiente",
+        ...(isBold && markPaid ? { bold_payment_confirmed: true } : {}),
         ...(evidenceUrl ? { payment_evidence_url: evidenceUrl } : {}),
         ...(promo?.valid && promo.code ? { coupon_code: promo.code } : {}),
         ...(promo?.valid && promo.loyalty_reward_id ? { loyalty_reward_id: promo.loyalty_reward_id } : {}),
@@ -589,26 +593,37 @@ export function FinishAppointmentDialog({
               onBoldPaid={() => setMarkPaid(true)}
             />
 
-            <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-border px-4 py-3 text-sm">
-              <input
-                type="checkbox"
-                className="h-4 w-4 accent-primary"
-                checked={markPaid}
-                onChange={(e) => setMarkPaid(e.target.checked)}
-              />
-              <span>
-                {isBoldPaymentMethod(selectedPay) && boldChannel === "whatsapp"
-                  ? "Ya pagó (marcar pagado)"
-                  : "Pagado en mostrador"}
-                <span className="mt-0.5 block text-xs text-muted-foreground">
-                  {isBoldPaymentMethod(selectedPay) && boldChannel === "whatsapp"
-                    ? "Si abriste WhatsApp y el dueño aún no paga, dejalo sin marcar (pendiente)."
-                    : markPaid
-                      ? "La factura queda como pagada; la mascota puede retirarse."
-                      : "Queda por cobrar; no digas que está pagado."}
+            {needsEvidenceCheck ? (
+              <p className="rounded-xl border border-border px-4 py-3 text-sm text-muted-foreground">
+                Queda por cobrar hasta validar el comprobante de {selectedPay?.label}. Después
+                se confirma desde la cita con «Marcar cobrado».
+              </p>
+            ) : (
+              <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-border px-4 py-3 text-sm">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 accent-primary"
+                  checked={markPaid}
+                  onChange={(e) => setMarkPaid(e.target.checked)}
+                />
+                <span>
+                  {isBold
+                    ? boldChannel === "whatsapp"
+                      ? "Bold confirmó el pago del link"
+                      : "El datáfono aprobó el pago"
+                    : "Pagado en mostrador"}
+                  <span className="mt-0.5 block text-xs text-muted-foreground">
+                    {isBold
+                      ? markPaid
+                        ? "Queda pagado y registrado a tu nombre en la auditoría."
+                        : "Marcalo solo si viste el pago aprobado. Si no, queda por cobrar."
+                      : markPaid
+                        ? "La factura queda como pagada; la mascota puede retirarse."
+                        : "Queda por cobrar; no digas que está pagado."}
+                  </span>
                 </span>
-              </span>
-            </label>
+              </label>
+            )}
 
             <CouponApplyFields
               subtotal={grandTotal}

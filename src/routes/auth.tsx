@@ -107,6 +107,9 @@ function destAfterAuth(
   if (permissionsFor(role).isCliente && needsPet) {
     return "/panel/mascotas?alta=true";
   }
+  // Staff: el login no trae caps/módulos. `/panel` pasa por `_authenticated`, que ya
+  // tiene /auth/me completo y redirige al landing de la persona (`homeForUser`).
+  if (permissionsFor(role).isStaff) return "/panel";
   return homeForRole(role);
 }
 

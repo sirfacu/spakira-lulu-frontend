@@ -9,6 +9,7 @@ import { hotelCellOwnerLine, hotelCellPetLine, hotelCellPetsLine } from "@/lib/h
 import { AppShell } from "@/components/app-shell";
 import { Empty } from "@/components/ui-kit";
 import { Button } from "@/components/ui/button";
+import { periodChargePreview, planOptionLabel, type PlanProduct } from "@/lib/hotel-plans";
 import {
   Dialog,
   DialogContent,
@@ -67,6 +68,11 @@ type PetOption = {
 type ProductKind = "colegio" | "noche" | "pack";
 type ServiceKind = "overnight" | "daycare";
 type PeriodUnit = "day" | "week" | "fortnight" | "month";
+const PERIOD_LABEL: Record<Exclude<PeriodUnit, "day">, string> = {
+  week: "semana",
+  fortnight: "quincena",
+  month: "plan mes",
+};
 type PickupMode = "business_both" | "owner_both" | "business_drop_owner_pick";
 
 type ReservationDraft = {
@@ -132,6 +138,7 @@ function NewReservationDialog({
   const [petId, setPetId] = useState("");
   const [petLabel, setPetLabel] = useState("");
   const [periodUnit, setPeriodUnit] = useState<PeriodUnit>("day");
+  const [planProductId, setPlanProductId] = useState("");
   const [pickupMode, setPickupMode] = useState<PickupMode>("business_both");
   const [pickupLocText, setPickupLocText] = useState("");
   const [pickupLocUrl, setPickupLocUrl] = useState("");
@@ -157,6 +164,16 @@ function NewReservationDialog({
   });
   const hasPlan = !!planQ.data?.has_active_plan;
 
+  // Planes mensuales de colegio (fuente única en Tarifas → Colegio). Solo activos.
+  const colegioPlansQ = useQuery({
+    queryKey: ["hotel-plan-products", "active"],
+    enabled: open && product === "colegio",
+    queryFn: () =>
+      api<{ items: PlanProduct[] }>("/hotel/plan-products?kind=colegio_mensual"),
+  });
+  const colegioPlans = colegioPlansQ.data?.items ?? [];
+  const selectedPlan = colegioPlans.find((p) => p.id === planProductId);
+
   useEffect(() => {
     if (!open || !draft) return;
     setSpaceId(draft.spaceId);
@@ -171,6 +188,7 @@ function NewReservationDialog({
     setPickupLocText("");
     setPickupLocUrl("");
     setPeriodUnit("day");
+    setPlanProductId("");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, draft?.spaceId, draft?.startsOn, draft?.endsOn, draft?.serviceKind, draft?.productKind]);
 
@@ -189,6 +207,14 @@ function NewReservationDialog({
   const tariffLine = (() => {
     if (!prices) return null;
     if (product === "colegio") {
+      if (periodUnit !== "day") {
+        return selectedPlan
+          ? {
+              label: `Cobro plano del período (${PERIOD_LABEL[periodUnit]})`,
+              amount: periodChargePreview(periodUnit, selectedPlan.price),
+            }
+          : { label: "Elegí un plan mensual", amount: undefined };
+      }
       return { label: "Tarifa colegio (1 día)", amount: prices.colegio_dia };
     }
     if (product === "pack") {
@@ -214,6 +240,9 @@ function NewReservationDialog({
       if (!spaceId) throw new Error("Elegí una habitación");
       if (!petId) throw new Error("Elegí una mascota (buscá con al menos 2 letras)");
       if (!startsOn || !endsOn) throw new Error("Completá las fechas");
+      if (product === "colegio" && periodUnit !== "day" && !planProductId) {
+        throw new Error("Elegí un plan mensual");
+      }
       const service_kind = productToService(product);
       const body: Record<string, unknown> = {
         space_id: spaceId,
@@ -224,15 +253,16 @@ function NewReservationDialog({
         ends_on: endsOn,
         location_id: locationId || null,
         note: note.trim() || null,
-        pickup_mode: pickupMode,
-        pickup_location_text: pickupLocText.trim() || null,
-        pickup_location_url: pickupLocUrl.trim() || null,
+        pickup_mode: product === "noche" ? null : pickupMode,
+        pickup_location_text: product === "noche" ? null : pickupLocText.trim() || null,
+        pickup_location_url: product === "noche" ? null : pickupLocUrl.trim() || null,
       };
       if (service_kind === "overnight") {
         // Servidor aplica matriculado; no enviar precio cliente
       } else {
-        body.period_price = prices?.colegio_dia ?? 0;
+        // El precio lo fija el servidor (día suelto desde Tarifas; período desde el plan).
         body.period_unit = periodUnit;
+        if (periodUnit !== "day") body.plan_product_id = planProductId;
       }
       return api("/hotel/reservations", { method: "POST", body });
     },
@@ -343,6 +373,32 @@ function NewReservationDialog({
               <option value="fortnight">Quincena</option>
               <option value="month">Plan mes</option>
             </select>
+          </label>
+        ) : null}
+
+        {product === "colegio" && periodUnit !== "day" ? (
+          <label className="mt-3 block text-sm font-medium">
+            Plan mensual
+            <select
+              className="mt-1 w-full rounded-lg border bg-background px-3 py-2 text-sm"
+              value={planProductId}
+              onChange={(e) => setPlanProductId(e.target.value)}
+              aria-describedby="hotel-plan-help"
+            >
+              <option value="">
+                {colegioPlansQ.isLoading ? "Cargando planes…" : "Elegí un plan…"}
+              </option>
+              {colegioPlans.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {planOptionLabel(p)}
+                </option>
+              ))}
+            </select>
+            <span id="hotel-plan-help" className="mt-1 block text-xs font-normal text-muted-foreground">
+              {colegioPlansQ.isSuccess && colegioPlans.length === 0
+                ? "No hay planes activos. Un admin los crea en Tarifas → Colegio."
+                : "Semana = ¼ y quincena = ½ del precio mensual; cobro plano, no por día asistido."}
+            </span>
           </label>
         ) : null}
 
@@ -459,12 +515,14 @@ function NewReservationDialog({
             aria-live="polite"
           >
             <span className="text-muted-foreground">{tariffLine.label}: </span>
-            <strong className="tabular-nums">
-              $
-              {Number(tariffLine.amount || 0).toLocaleString("es-CO", {
-                maximumFractionDigits: 0,
-              })}
-            </strong>
+            {tariffLine.amount == null ? null : (
+              <strong className="tabular-nums">
+                $
+                {Number(tariffLine.amount).toLocaleString("es-CO", {
+                  maximumFractionDigits: 0,
+                })}
+              </strong>
+            )}
             <span className="mt-0.5 block text-xs text-muted-foreground">
               Precio de tarifas (servidor; no editable acá).
             </span>
@@ -473,52 +531,60 @@ function NewReservationDialog({
           <p className="mt-3 text-xs text-muted-foreground">Cargando tarifas…</p>
         )}
 
-        <label className="mt-3 block text-sm font-medium">
-          Traslado
-          <select
-            className="mt-1 w-full rounded-lg border bg-background px-3 py-2 text-sm"
-            value={pickupMode}
-            onChange={(e) => setPickupMode(e.target.value as PickupMode)}
-          >
-            {(Object.keys(PICKUP_LABELS) as PickupMode[]).map((m) => (
-              <option key={m} value={m}>
-                {PICKUP_LABELS[m]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="mt-2 block text-sm font-medium" htmlFor="hotel-pickup-text">
-          Ubicación (texto)
-          <input
-            id="hotel-pickup-text"
-            name="pickup_location_text"
-            className="mt-1 w-full rounded-lg border bg-background px-3 py-2 text-sm"
-            value={pickupLocText}
-            onChange={(e) => setPickupLocText(e.target.value)}
-            placeholder="Dirección o punto de recogida"
-            autoComplete="street-address"
-            maxLength={500}
-          />
-        </label>
-        <label className="mt-2 block text-sm font-medium" htmlFor="hotel-pickup-url">
-          Link de mapa
-          <input
-            id="hotel-pickup-url"
-            name="pickup_location_url"
-            type="url"
-            inputMode="url"
-            className="mt-1 w-full rounded-lg border bg-background px-3 py-2 text-sm"
-            value={pickupLocUrl}
-            onChange={(e) => setPickupLocUrl(e.target.value)}
-            placeholder="https://…"
-            autoComplete="url"
-            maxLength={500}
-          />
-        </label>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Por defecto incluye transporte. Si el dueño cambia el retiro después, no hay reembolso
-          (política de contrato).
-        </p>
+        {product === "noche" ? (
+          <p className="mt-3 text-sm text-muted-foreground">
+            Solo noche no incluye traslado: el dueño trae y retira a la mascota.
+          </p>
+        ) : (
+          <>
+          <label className="mt-3 block text-sm font-medium">
+            Traslado
+            <select
+              className="mt-1 w-full rounded-lg border bg-background px-3 py-2 text-sm"
+              value={pickupMode}
+              onChange={(e) => setPickupMode(e.target.value as PickupMode)}
+            >
+              {(Object.keys(PICKUP_LABELS) as PickupMode[]).map((m) => (
+                <option key={m} value={m}>
+                  {PICKUP_LABELS[m]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="mt-2 block text-sm font-medium" htmlFor="hotel-pickup-text">
+            Ubicación (texto)
+            <input
+              id="hotel-pickup-text"
+              name="pickup_location_text"
+              className="mt-1 w-full rounded-lg border bg-background px-3 py-2 text-sm"
+              value={pickupLocText}
+              onChange={(e) => setPickupLocText(e.target.value)}
+              placeholder="Dirección o punto de recogida"
+              autoComplete="street-address"
+              maxLength={500}
+            />
+          </label>
+          <label className="mt-2 block text-sm font-medium" htmlFor="hotel-pickup-url">
+            Link de mapa
+            <input
+              id="hotel-pickup-url"
+              name="pickup_location_url"
+              type="url"
+              inputMode="url"
+              className="mt-1 w-full rounded-lg border bg-background px-3 py-2 text-sm"
+              value={pickupLocUrl}
+              onChange={(e) => setPickupLocUrl(e.target.value)}
+              placeholder="https://…"
+              autoComplete="url"
+              maxLength={500}
+            />
+          </label>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Por defecto incluye transporte. Si el dueño cambia el retiro después, no hay reembolso
+            (política de contrato).
+          </p>
+          </>
+        )}
 
         <label className="mt-3 block text-sm font-medium">
           Nota
@@ -625,6 +691,20 @@ export function HotelOccupancy() {
       api<{ events: { id: string; event_type: string; note?: string }[] }>(
         `/hotel/stays/${encodeURIComponent(diaryStay!.stayId)}/events`,
       ),
+  });
+
+  const hotelHours = useQuery({
+    queryKey: ["hotel-pricing-hours"],
+    queryFn: () =>
+      api<{
+        hours: {
+          hotel_check_in: string;
+          hotel_check_out: string;
+          colegio_in: string;
+          colegio_out: string;
+        };
+      }>("/hotel/pricing"),
+    staleTime: 60_000,
   });
 
   const data = occupancy.data;
@@ -753,7 +833,14 @@ export function HotelOccupancy() {
   };
 
   return (
-    <AppShell title="Ocupación" subtitle={`Hotel · ${weekTitle}`}>
+    <AppShell
+      title="Ocupación"
+      subtitle={
+        hotelHours.isSuccess && hotelHours.data?.hours
+          ? `Hotel · ${weekTitle} · In ${hotelHours.data.hours["hotel_check_in"]} · Out ${hotelHours.data.hours["hotel_check_out"]} · Colegio ${hotelHours.data.hours["colegio_in"]}–${hotelHours.data.hours["colegio_out"]}`
+          : `Hotel · ${weekTitle}`
+      }
+    >
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="flex items-center rounded-2xl border border-border/70 bg-card p-1 shadow-soft">
           <Button
@@ -1074,6 +1161,13 @@ export function HotelOccupancy() {
                             className="rounded-xl"
                             disabled={checkout.isPending}
                             onClick={() => {
+                              if (
+                                !window.confirm(
+                                  `¿Registrar el egreso de ${petLabel}? Se cierra la estadía hoy y se genera la venta del folio (según las fechas reservadas) para cobrar en Recepción. No se deshace desde acá.`,
+                                )
+                              ) {
+                                return;
+                              }
                               setCheckoutPetLabel(petLabel);
                               checkout.mutate(cell.stay_id!);
                             }}

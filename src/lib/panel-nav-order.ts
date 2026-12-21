@@ -19,6 +19,7 @@ export const PANEL_NAV_IDS = [
   "configuracion",
   "permisos",
   "hotel",
+  "rutas",
 ] as const;
 
 export type PanelNavId = (typeof PANEL_NAV_IDS)[number];
@@ -39,6 +40,7 @@ export const PANEL_NAV_LABELS: Record<PanelNavId, string> = {
   configuracion: "Configuración",
   permisos: "Roles y permisos",
   hotel: "Hotel",
+  rutas: "Rutas",
 };
 
 /** Módulos expandibles: se mueven como un solo bloque (los subítems no se reordenan). */

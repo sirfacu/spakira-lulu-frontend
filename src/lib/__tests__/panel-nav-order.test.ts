@@ -13,12 +13,13 @@ describe("panel-nav-order", () => {
     expect(normalizePanelNavOrder([])).toEqual([...PANEL_NAV_IDS]);
   });
 
-  it("incluye cada módulo de PANEL_MODULES más veterinaria y hotel", () => {
+  it("incluye cada módulo de PANEL_MODULES más veterinaria, hotel y rutas", () => {
     const ids = new Set<string>(PANEL_NAV_IDS);
     for (const m of PANEL_MODULES) expect(ids.has(m.id)).toBe(true);
     expect(ids.has("veterinaria")).toBe(true);
     expect(ids.has("hotel")).toBe(true);
-    expect(PANEL_NAV_IDS.length).toBe(PANEL_MODULES.length + 2);
+    expect(ids.has("rutas")).toBe(true);
+    expect(PANEL_NAV_IDS.length).toBe(PANEL_MODULES.length + 3);
     for (const id of PANEL_NAV_IDS) expect(PANEL_NAV_LABELS[id]).toBeTruthy();
   });
 

@@ -375,6 +375,8 @@ export function fetchMe() {
     modules_custom?: boolean;
     veterinary_enabled?: boolean;
     veterinary_capabilities?: string[];
+    hotel_enabled?: boolean;
+    hotel_capabilities?: string[];
     location_ids?: string[];
     locations_all?: boolean;
   }>("/auth/me").then(

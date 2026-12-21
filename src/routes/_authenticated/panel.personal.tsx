@@ -36,7 +36,7 @@ import { canonicalizeStaffRole, staffRolesLine, STAFF_ROLE_OPTS, isAdminStaffJob
 import { cop, dayKey, initials } from "@/lib/format";
 import { requirePathAccess } from "@/lib/route-access";
 import { permissionsFor } from "@/lib/roles";
-import { payFieldsChanged } from "@/lib/staff-ficha";
+import { payFieldsChanged, todayIso } from "@/lib/staff-ficha";
 
 export const Route = createFileRoute("/_authenticated/panel/personal")({
   beforeLoad: requirePathAccess("/panel/personal"),
@@ -664,7 +664,13 @@ function Personal() {
                   <p className="font-semibold text-accent">{cop(r.total)}</p>
                 </li>
               ))}
-              {!runs.data?.length ? <Empty message="Aún no hay cierres." /> : null}
+              {runs.isError ? (
+                <li className="text-sm text-destructive" role="alert">
+                  No se pudieron cargar los cierres. Reintentá o avisá al administrador.
+                </li>
+              ) : !runs.data?.length ? (
+                <Empty message="Aún no hay cierres." />
+              ) : null}
             </ul>
           </SectionCard>
         </div>

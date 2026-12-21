@@ -31,7 +31,7 @@ import {
 } from "@/lib/spa-queries";
 import { servicePriceHeadline, servicePriceNote } from "@/lib/service-pricing";
 import { sanitizePreviewHtml } from "@/lib/sanitize-html";
-import { homeForRole, permissionsFor } from "@/lib/roles";
+import { homeForUser, permissionsFor } from "@/lib/roles";
 import { normalizeSectionOrder } from "@/lib/home-sections";
 import { normalizeHomeHero } from "@/lib/home-hero";
 import { identityLineColorStyle, identityToneClassName } from "@/lib/identity-styles";
@@ -112,7 +112,7 @@ function Landing() {
   const moduleChips = homeModuleChips(veterinaryOn);
   const perms = permissionsFor(me.data?.role);
   const staff = perms.isStaff;
-  const panelTo = homeForRole(me.data?.role);
+  const panelTo = homeForUser(me.data);
   const { data: bizLegal } = usePublicBusiness();
   const privacyHref = resolveLegalHref(bizLegal?.privacy_url, DEFAULT_PRIVACY_PATH);
   const termsHref = resolveLegalHref(bizLegal?.terms_url, DEFAULT_TERMS_PATH);

@@ -1,15 +1,16 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { HotelHabitaciones } from "@/components/hotel-habitaciones";
-import { canAccessHotel, homeForRole, hotelSections } from "@/lib/roles";
+import { canAccessHotel, hotelSections } from "@/lib/roles";
+import { redirectDenied } from "@/lib/route-access";
 
 export const Route = createFileRoute("/_authenticated/panel/hotel/configuracion/habitaciones")({
   beforeLoad: ({ context }) => {
     if (!canAccessHotel(context.user)) {
-      throw redirect({ to: homeForRole(context.user?.role, context.user?.modules) });
+      redirectDenied(context.user);
     }
     const allowed = hotelSections(context.user);
     if (!allowed.some((s) => s.id === "habitaciones")) {
-      throw redirect({ to: "/panel/hotel" });
+      redirectDenied(context.user, "/panel/hotel");
     }
   },
   component: function HotelConfigHabitacionesPage() {

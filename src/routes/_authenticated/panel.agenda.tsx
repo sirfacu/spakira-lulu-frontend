@@ -978,7 +978,7 @@ function StaffAgenda() {
   });
 
   const markPaidMut = useMutation({
-    mutationFn: (id: string) => markAppointmentPaid(id, { payment_method: "efectivo" }),
+    mutationFn: (id: string) => markAppointmentPaid(id),
     onSuccess: () => {
       toast.success("Cobro validado · entra al resultado operativo");
       void qc.invalidateQueries({ queryKey: ["appointments"] });

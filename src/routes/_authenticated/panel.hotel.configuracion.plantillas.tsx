@@ -1,18 +1,19 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { HotelPlantillas } from "@/components/hotel-plantillas";
-import { canAccessHotel, homeForRole, hotelSections, normalizeRole } from "@/lib/roles";
+import { canAccessHotel, hotelSections, normalizeRole } from "@/lib/roles";
+import { redirectDenied } from "@/lib/route-access";
 
 export const Route = createFileRoute("/_authenticated/panel/hotel/configuracion/plantillas")({
   beforeLoad: ({ context }) => {
     if (!canAccessHotel(context.user)) {
-      throw redirect({ to: homeForRole(context.user?.role, context.user?.modules) });
+      redirectDenied(context.user);
     }
     if (normalizeRole(context.user?.role) !== "admin") {
-      throw redirect({ to: "/panel/hotel" });
+      redirectDenied(context.user, "/panel/hotel");
     }
     const allowed = hotelSections(context.user);
     if (!allowed.some((s) => s.id === "plantillas")) {
-      throw redirect({ to: "/panel/hotel" });
+      redirectDenied(context.user, "/panel/hotel");
     }
   },
   component: function HotelConfigPlantillasPage() {

@@ -459,9 +459,12 @@ export function VeterinaryHospitalization() {
       </Tabs>
 
       {lastDischargeBill ? (
-        <Modal title="Egreso · cargos a facturar" onClose={() => setLastDischargeBill(null)}>
+        <Modal title="Alta registrada" onClose={() => setLastDischargeBill(null)}>
           <p className="text-sm text-slate-600">
-            Se generaron cargos pendientes. Cobrálos en Veterinaria → Tarifas internación.
+            La internación quedó cerrada y la habitación está libre.{" "}
+            {lastDischargeBill.charges.length > 0
+              ? "Estos cargos quedaron pendientes de cobro en Veterinaria → Tarifas internación:"
+              : null}
           </p>
           <ul className="mt-3 divide-y divide-slate-100 text-sm">
             {lastDischargeBill.charges.map((c, i) => (
@@ -472,8 +475,9 @@ export function VeterinaryHospitalization() {
             ))}
           </ul>
           {lastDischargeBill.charges.length === 0 ? (
-            <p className="mt-2 text-sm text-slate-500">
-              Sin tarifas configuradas ni insumos con precio: no hay cargos.
+            <p className="mt-2 text-sm text-amber-700">
+              No se generó ningún cargo. Si la estadía debía cobrarse, revisá que la sede tenga
+              tarifas en Veterinaria → Tarifas internación y cargá el cobro a mano.
             </p>
           ) : (
             <p className="mt-3 text-sm font-semibold text-slate-900">
@@ -1442,10 +1446,8 @@ function HospRoundPanel({ locationId, canAct }: { locationId: string; canAct: bo
   });
 
   useEffect(() => {
-    const next: Record<string, boolean> = {};
-    for (const t of sheetQ.data?.tasks ?? []) next[t.id] = true;
-    setSelected(next);
-  }, [sheetQ.data?.tasks]);
+    setSelected({});
+  }, [stayId]);
 
   useEffect(() => {
     setExtras([]);
@@ -1500,6 +1502,7 @@ function HospRoundPanel({ locationId, canAct }: { locationId: string; canAct: bo
         },
       }),
     onSuccess: async (data) => {
+      setSelected({});
       setRoundMailInfo({
         attempted: data.mail_attempted ?? 0,
         sent: data.mail_sent ?? 0,
@@ -1624,20 +1627,32 @@ function HospRoundPanel({ locationId, canAct }: { locationId: string; canAct: bo
             </div>
             <ul className="mt-3 space-y-2">
               {(sheetQ.data?.tasks ?? []).map((t) => (
-                <li key={t.id} className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(selected[t.id])}
-                    disabled={!canAct}
-                    onChange={(e) => setSelected((prev) => ({ ...prev, [t.id]: e.target.checked }))}
-                  />
-                  <span>
-                    {t.order_name}
-                    {t.dose_text ? (
-                      <span className="text-slate-500"> · {t.dose_text}</span>
-                    ) : null}
-                    {t.overdue ? <span className="text-rose-600"> · vencida</span> : null}
-                  </span>
+                <li key={t.id} className="text-sm">
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(selected[t.id])}
+                      disabled={!canAct}
+                      onChange={(e) => setSelected((prev) => ({ ...prev, [t.id]: e.target.checked }))}
+                    />
+                    <span>
+                      {t.due_at ? (
+                        <span className="tabular-nums text-slate-500">
+                          {new Date(t.due_at).toLocaleTimeString("es-CO", {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                            timeZone: "America/Bogota",
+                          })}{" "}
+                          ·{" "}
+                        </span>
+                      ) : null}
+                      {t.order_name}
+                      {t.dose_text ? (
+                        <span className="text-slate-500"> · {t.dose_text}</span>
+                      ) : null}
+                      {t.overdue ? <span className="text-rose-600"> · vencida</span> : null}
+                    </span>
+                  </label>
                 </li>
               ))}
             </ul>
@@ -2032,7 +2047,11 @@ export function VeterinaryHospTariffsPanel({ locationId }: { locationId: string 
             </li>
           ))}
         </ul>
-        {(chargesQ.data?.items ?? []).length === 0 ? (
+        {chargesQ.isError ? (
+          <p className="mt-2 text-sm text-red-600" role="alert">
+            No se pudieron cargar los cargos. Reintentá o avisá al administrador.
+          </p>
+        ) : (chargesQ.data?.items ?? []).length === 0 ? (
           <p className="mt-2 text-sm text-slate-500">Sin cargos pendientes.</p>
         ) : (
           <button

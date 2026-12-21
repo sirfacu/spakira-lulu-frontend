@@ -16,6 +16,7 @@ import {
   Loader2,
   GripVertical,
   FileText,
+  Syringe,
 } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { BreedsManager } from "@/components/breeds-manager";
@@ -48,6 +49,7 @@ import { appointmentStatusMeta, shortDate, time, cop, ageLabelFromLifeDate } fro
 import { appointmentShowsChargedPrice, PENDING_SERVICE_PRICE_LABEL } from "@/lib/service-pricing";
 import { requirePathAccess } from "@/lib/route-access";
 import { permissionsFor } from "@/lib/roles";
+import { canOpenCarnet } from "@/lib/vet-carnet";
 import { clearMeCache, uploadPhoto, resolveMediaUrl } from "@/lib/api";
 import { petCardAgeText, petDetailLifeText, petToFormFields } from "@/lib/entity-forms";
 import { cn } from "@/lib/utils";
@@ -259,7 +261,7 @@ function Mascotas() {
 
   useEffect(() => {
     if (openedAlta.current) return;
-    if (!alta && !(perms.isCliente && user?.needs_pet)) return;
+    if (perms.isCliente ? !user?.needs_pet : !alta) return;
     openedAlta.current = true;
     openNewPet();
   }, [alta, perms.isCliente, user?.needs_pet]);
@@ -720,6 +722,22 @@ function Mascotas() {
                     </div>
                   ))}
                 </div>
+
+                {canOpenCarnet(user) ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="mt-4 min-h-11 rounded-xl"
+                    onClick={() =>
+                      void navigate({
+                        to: "/panel/mascotas/carnet/$petId",
+                        params: { petId: selected.id },
+                      })
+                    }
+                  >
+                    <Syringe className="mr-2 h-4 w-4" /> Carné de vacunas
+                  </Button>
+                ) : null}
 
                 <div className="mt-4 rounded-2xl bg-blush/40 p-4">
                   <p className="text-xs font-semibold uppercase tracking-wider text-blush-foreground">
@@ -1224,7 +1242,7 @@ function Mascotas() {
             ¿Eliminar a <span className="text-accent">{pendingDelete?.name}</span>?
           </>
         }
-        description="Se quitará la ficha de esta mascota."
+        description="Se quitará la ficha de esta mascota. Si ya tiene citas, cobros o estadías registradas no se puede eliminar."
         onConfirm={() => {
           if (pendingDelete) deleteMut.mutate(pendingDelete.id);
         }}

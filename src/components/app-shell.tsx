@@ -21,15 +21,24 @@ import {
   Stethoscope,
   ChevronDown,
   BedDouble,
+  ListChecks,
+  CircleHelp,
+  Route as RouteIcon,
 } from "lucide-react";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { consumeAccessDenied } from "@/lib/access-denied";
 import { BrandMark, PawIcon } from "@/components/brand";
 import { logout as apiLogout, resolveMediaUrl } from "@/lib/api";
 import {
-  canAccessPath,
+  RUTAS_PATH,
+  canAccessAyuda,
+  canAccessRutas,
   hotelSections,
+  isPanelNavVisible,
   normalizeRole,
   panelNavLabel,
+  prioritizeModuleBlocks,
   sortPanelNavPaths,
   veterinarySections,
 } from "@/lib/roles";
@@ -37,6 +46,8 @@ import { markNotificationsRead, notificationsQuery, getBusinessSettings } from "
 import { initials, shortDate, time } from "@/lib/format";
 import { EmacCredit } from "@/components/emac-credit";
 import { applyPanelNavOrder } from "@/lib/panel-nav-order";
+import { OWNER_TIMELINE_PATH, showOwnerTimelineNav } from "@/lib/owner-timeline";
+import { AYUDA_PATH } from "@/lib/help-flujos";
 
 const NAV = [
   { id: "dashboard", to: "/panel", label: "Dashboard", icon: LayoutDashboard },
@@ -182,7 +193,7 @@ export function AppShell({
     ? []
     : needsPet
       ? NAV.filter((item) => item.to === "/panel/mascotas")
-      : NAV.filter((item) => canAccessPath(role, item.to, user?.modules));
+      : NAV.filter((item) => isPanelNavVisible(user, item.to));
   const nav = sortPanelNavPaths(
     allowedNav.map((item) => item.to),
     role,
@@ -191,8 +202,12 @@ export function AppShell({
     if (!item) return [];
     return [{ ...item, label: panelNavLabel(item.to, role) }];
   });
+  // Dueño con hotel y/o vet ON: timeline "Mis servicios" (C). Con solo spa sería duplicado de Mi agenda.
+  const showOwnerTimeline = !profileLocked && !needsPet && showOwnerTimelineNav(user);
   const vetSections = veterinarySections(user);
   const hotelNavSections = hotelSections(user);
+  const showRutas = !profileLocked && !needsPet && canAccessRutas(user);
+  const showAyuda = !profileLocked && !needsPet && canAccessAyuda(role);
   const qc = useQueryClient();
   const notifs = useQuery(notificationsQuery);
   const business = useQuery({
@@ -205,9 +220,13 @@ export function AppShell({
     ...nav.map((item) => ({ id: item.id, kind: "link" as const, item })),
     ...(vetSections.length ? [{ id: "veterinaria", kind: "module" as const }] : []),
     ...(hotelNavSections.length ? [{ id: "hotel", kind: "module" as const }] : []),
+    ...(showRutas ? [{ id: "rutas", kind: "module" as const }] : []),
   ];
+  // Staff Corte 2 (mock A): persona de oficio ve su módulo primero y solo su núcleo spa.
   const orderedNavBlocks =
-    role === "cliente" ? navBlocks : applyPanelNavOrder(navBlocks, business.data?.panel_nav_order);
+    role === "cliente"
+      ? navBlocks
+      : prioritizeModuleBlocks(user, applyPanelNavOrder(navBlocks, business.data?.panel_nav_order));
   const unread = notifs.data?.unread_count ?? 0;
 
   const readMut = useMutation({
@@ -216,6 +235,12 @@ export function AppShell({
       await qc.invalidateQueries({ queryKey: ["notifications"] });
     },
   });
+
+  // Una guía de ruta rebotó a esta persona: aviso único (mismo texto en todas las guías).
+  useEffect(() => {
+    const denied = consumeAccessDenied();
+    if (denied) toast.message(denied);
+  }, [pathname]);
 
   useEffect(() => {
     if (!notifOpen) return;
@@ -285,8 +310,45 @@ export function AppShell({
         <div className="gold-rule mx-5" />
 
         <nav className="mt-4 flex-1 space-y-1 overflow-y-auto px-3 pb-6">
+          {showOwnerTimeline ? (
+            <Link
+              to={OWNER_TIMELINE_PATH}
+              onClick={() => setOpen(false)}
+              aria-current={pathname === OWNER_TIMELINE_PATH ? "page" : undefined}
+              className={cn(
+                "group flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all duration-200",
+                pathname === OWNER_TIMELINE_PATH
+                  ? "bg-primary text-primary-foreground shadow-soft"
+                  : "text-sidebar-foreground hover:translate-x-0.5 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+              )}
+            >
+              <ListChecks className="h-[18px] w-[18px] shrink-0" />
+              <span className="truncate">Mis servicios</span>
+            </Link>
+          ) : null}
           {orderedNavBlocks.map((block) => {
             if (block.kind === "module") {
+              if (block.id === "rutas") {
+                const active = pathname === RUTAS_PATH || pathname.startsWith(`${RUTAS_PATH}/`);
+                return (
+                  <div key="rutas">
+                    <Link
+                      to={RUTAS_PATH}
+                      onClick={() => setOpen(false)}
+                      aria-current={active ? "page" : undefined}
+                      className={cn(
+                        "group flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all duration-200",
+                        active
+                          ? "bg-primary text-primary-foreground shadow-soft"
+                          : "text-sidebar-foreground hover:translate-x-0.5 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                      )}
+                    >
+                      <RouteIcon className="h-[18px] w-[18px] shrink-0" aria-hidden />
+                      <span className="truncate">Rutas</span>
+                    </Link>
+                  </div>
+                );
+              }
               return block.id === "veterinaria" ? (
                 <ModuleExpandableNav
                   key="veterinaria"
@@ -317,6 +379,7 @@ export function AppShell({
                 <Link
                   to={item.to}
                   onClick={() => setOpen(false)}
+                  aria-current={active ? "page" : undefined}
                   className={cn(
                     "group flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all duration-200",
                     active
@@ -331,6 +394,29 @@ export function AppShell({
             );
           })}
         </nav>
+
+        {showAyuda ? (
+          <div className="shrink-0 px-3 pb-1">
+            <Link
+              to={AYUDA_PATH}
+              onClick={() => setOpen(false)}
+              aria-current={
+                pathname === AYUDA_PATH || pathname.startsWith(`${AYUDA_PATH}/`)
+                  ? "page"
+                  : undefined
+              }
+              className={cn(
+                "group flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all duration-200",
+                pathname === AYUDA_PATH || pathname.startsWith(`${AYUDA_PATH}/`)
+                  ? "bg-primary text-primary-foreground shadow-soft"
+                  : "text-sidebar-foreground hover:translate-x-0.5 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+              )}
+            >
+              <CircleHelp className="h-[18px] w-[18px] shrink-0" aria-hidden />
+              <span className="truncate">Ayuda</span>
+            </Link>
+          </div>
+        ) : null}
 
         <div className="paw-pattern m-3 overflow-hidden rounded-2xl bg-blush/60 p-4">
           <div className="relative">

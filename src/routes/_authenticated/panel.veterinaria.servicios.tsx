@@ -1,6 +1,7 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { VeterinaryServicesDraft } from "@/components/veterinary-services-draft";
-import { homeForRole, normalizeRole, veterinarySections } from "@/lib/roles";
+import { normalizeRole, veterinarySections } from "@/lib/roles";
+import { redirectDenied } from "@/lib/route-access";
 
 export const Route = createFileRoute("/_authenticated/panel/veterinaria/servicios")({
   beforeLoad: ({ context }) => {
@@ -12,7 +13,7 @@ export const Route = createFileRoute("/_authenticated/panel/veterinaria/servicio
     ) {
       return;
     }
-    throw redirect({ to: homeForRole(context.user?.role, context.user?.modules) });
+    redirectDenied(context.user);
   },
   component: function VeterinaryServicios() {
     return <VeterinaryServicesDraft />;

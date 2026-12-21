@@ -1,7 +1,8 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { EmailTemplatesPanel } from "@/components/config-email-panels";
-import { homeForRole, normalizeRole, veterinarySections } from "@/lib/roles";
+import { normalizeRole, veterinarySections } from "@/lib/roles";
+import { redirectDenied } from "@/lib/route-access";
 
 export const Route = createFileRoute("/_authenticated/panel/veterinaria/plantillas")({
   beforeLoad: ({ context }) => {
@@ -9,8 +10,8 @@ export const Route = createFileRoute("/_authenticated/panel/veterinaria/plantill
     if (role !== "admin") {
       const allowed = veterinarySections(context.user);
       const next = allowed[0];
-      if (next) throw redirect({ to: next.path });
-      throw redirect({ to: homeForRole(context.user?.role, context.user?.modules) });
+      if (next) redirectDenied(context.user, next.path);
+      redirectDenied(context.user);
     }
   },
   component: function VeterinaryPlantillasPage() {

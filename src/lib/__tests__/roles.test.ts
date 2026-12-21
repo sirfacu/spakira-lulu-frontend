@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   PANEL_MODULES,
+  RUTAS_PATH,
+  canAccessRutas,
   canAccessPath,
   canCancelAppointment,
   displayRole,
@@ -230,6 +232,25 @@ describe("roles", () => {
       canWriteClinicalNotes({ role: "colaborador", veterinary_capabilities: ["vet.exam"] }),
     ).toBe(false);
     expect(canAccessPath("admin", "/panel/agenda")).toBe(true);
+  });
+
+  it("Rutas es menú de primer nivel: requiere hotel ON y hotel.operate (colaborador)", () => {
+    expect(RUTAS_PATH).toBe("/panel/rutas");
+    expect(canAccessRutas({ role: "admin", hotel_enabled: false })).toBe(false);
+    expect(canAccessRutas({ role: "admin", hotel_enabled: true })).toBe(true);
+    expect(canAccessRutas({ role: "cliente", hotel_enabled: true })).toBe(false);
+    expect(
+      canAccessRutas({ role: "colaborador", hotel_enabled: true, hotel_capabilities: [] }),
+    ).toBe(false);
+    expect(
+      canAccessRutas({
+        role: "colaborador",
+        hotel_enabled: true,
+        hotel_capabilities: ["hotel.operate"],
+      }),
+    ).toBe(true);
+    const ids: string[] = hotelSections({ role: "admin", hotel_enabled: true }).map((s) => s.id);
+    expect(ids).not.toContain("rutas");
   });
 
   it("expands hotel nav when module is on", () => {
