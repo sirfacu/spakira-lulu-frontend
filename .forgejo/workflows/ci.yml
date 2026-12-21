@@ -1,0 +1,71 @@
+# Spa Kira UI — gates + dry-run (sin AWS real).
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-front-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gates-and-dry-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      COMPONENT: front
+      REPO_DIR: ${{ github.workspace }}
+      MODE: dry-run
+      VITE_API_URL: https://spakira.e-mac.co/api
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Secret scan
+        run: bash scripts/ci/ci-secret-scan.sh
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Unit tests + lint + build
+        run: bash scripts/ci/ci-unit-tests.sh
+
+      - name: Dependency audit
+        run: bash scripts/ci/ci-dep-audit.sh
+
+      - name: SAST (Semgrep)
+        run: bash scripts/ci/ci-sast.sh
+
+      - name: Docker build
+        run: |
+          set -euo pipefail
+          SHA="$(git rev-parse --short HEAD)"
+          docker build --platform linux/amd64 \
+            --build-arg "VITE_API_URL=${VITE_API_URL}" \
+            -t "dev-spakira-front:${SHA}" .
+          echo "IMAGE=dev-spakira-front:${SHA}" >> "$GITHUB_ENV"
+
+      - name: Image scan (Trivy)
+        run: IMAGE="${IMAGE}" bash scripts/ci/ci-image-scan.sh
+
+      - name: Deploy LocalStack (bloqueante si != main)
+        env:
+          CI_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          export LOCAL_REGISTRY="${LOCAL_REGISTRY:-127.0.0.1:5000}"
+          export LOCALSTACK_URL="${LOCALSTACK_URL:-http://127.0.0.1:4566}"
+          if ! curl -sf "http://${LOCAL_REGISTRY}/v2/" >/dev/null 2>&1; then
+            export LOCAL_REGISTRY="172.17.0.1:5000"
+          fi
+          if ! curl -sf "${LOCALSTACK_URL}/_localstack/health" >/dev/null 2>&1; then
+            export LOCALSTACK_URL="http://172.17.0.1:4566"
+          fi
+          MODE=auto COMPONENT=front bash scripts/ci/ci-deploy.sh
