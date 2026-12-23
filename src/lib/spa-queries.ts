@@ -1826,6 +1826,7 @@ export async function completeAppointment(
   id: string,
   input: {
     bold_payment_confirmed?: boolean;
+    bold_channel?: "link" | "device";
     include_service?: boolean;
     service_price?: number;
     lines?: { name: string; quantity: number; unit_price: number }[];

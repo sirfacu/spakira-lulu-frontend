@@ -321,8 +321,10 @@ export function FinishAppointmentDialog({
           unit_price: l.unit_price,
         })),
         payment_method: paymentMethod,
-        payment_status: markPaid ? "pagado" : "pendiente",
-        ...(isBold && markPaid ? { bold_payment_confirmed: true } : {}),
+        payment_status:
+          isBold && boldChannel === "whatsapp" ? "pendiente" : markPaid ? "pagado" : "pendiente",
+        ...(isBold ? { bold_channel: boldChannel === "whatsapp" ? "link" : "device" } : {}),
+        ...(isBold && boldChannel === "device" && markPaid ? { bold_payment_confirmed: true } : {}),
         ...(evidenceUrl ? { payment_evidence_url: evidenceUrl } : {}),
         ...(promo?.valid && promo.code ? { coupon_code: promo.code } : {}),
         ...(promo?.valid && promo.loyalty_reward_id
@@ -607,6 +609,10 @@ export function FinishAppointmentDialog({
                 Queda por cobrar hasta validar el comprobante de {selectedPay?.label}. Después se
                 confirma desde la cita con «Marcar cobrado».
               </p>
+            ) : isBold && boldChannel === "whatsapp" ? (
+              <p className="rounded-xl border border-border px-4 py-3 text-sm text-muted-foreground">
+                Al cerrar, el sistema consulta Bold. Si todavía no pagó, la cita queda por cobrar.
+              </p>
             ) : (
               <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-border px-4 py-3 text-sm">
                 <input
@@ -616,11 +622,7 @@ export function FinishAppointmentDialog({
                   onChange={(e) => setMarkPaid(e.target.checked)}
                 />
                 <span>
-                  {isBold
-                    ? boldChannel === "whatsapp"
-                      ? "Bold confirmó el pago del link"
-                      : "El datáfono aprobó el pago"
-                    : "Pagado en mostrador"}
+                  {isBold ? "El datáfono aprobó el pago" : "Pagado en mostrador"}
                   <span className="mt-0.5 block text-xs text-muted-foreground">
                     {isBold
                       ? markPaid
@@ -766,7 +768,11 @@ export function FinishAppointmentDialog({
             <li className="flex justify-between gap-2 pt-1 text-muted-foreground">
               <span>Pago</span>
               <span className="font-medium text-foreground">
-                {markPaid ? "Pagado" : "Pendiente (por cobrar)"}
+                {isBold && boldChannel === "whatsapp"
+                  ? "Lo confirma Bold al cerrar; si no pagó, queda por cobrar"
+                  : markPaid
+                    ? "Pagado"
+                    : "Pendiente (por cobrar)"}
               </span>
             </li>
           </ul>

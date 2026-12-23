@@ -97,6 +97,9 @@ export function PaymentMethodFields({
   const [checkBusy, setCheckBusy] = useState(false);
   const [liveSessionUrl, setLiveSessionUrl] = useState<string | null>(null);
   const [linkStatus, setLinkStatus] = useState<string | null>(null);
+  const [linkPaid, setLinkPaid] = useState(false);
+  const [checkError, setCheckError] = useState<string | null>(null);
+  const [cooldown, setCooldown] = useState(0);
   const [localChannel, setLocalChannel] = useState<BoldChannel>("device");
   const selected = methods.find((m) => m.code === methodCode);
   const needsEvidence = Boolean(selected?.require_evidence);
@@ -116,31 +119,39 @@ export function PaymentMethodFields({
     setLocalChannel("device");
     setLiveSessionUrl(null);
     setLinkStatus(null);
+    setLinkPaid(false);
+    setCheckError(null);
+    setCooldown(0);
   }, [showBoldChannels, methodCode, amountDue]);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const t = window.setTimeout(() => setCooldown((n) => n - 1), 1000);
+    return () => window.clearTimeout(t);
+  }, [cooldown]);
 
   const sessionUrl = liveSessionUrl || boldContext?.paymentSessionUrl || null;
   const liveLinkId = boldLinkIdFromUrl(sessionUrl);
 
   const checkBoldPayment = async () => {
     const lid = liveLinkId;
-    if (!lid) {
-      toast.error("Primero abrí WhatsApp (o creá el link) para tener un LNK_…");
-      return;
-    }
+    if (!lid || cooldown > 0) return;
     setCheckBusy(true);
+    setCheckError(null);
     try {
       const st = await fetchBoldPaymentLink(lid);
       setLinkStatus(st.status);
       if (st.paid) {
-        toast.success(`Bold: PAID · ${cop(Number(st.total) || 0)}`);
+        setLinkPaid(true);
         onBoldPaid?.();
       } else {
-        toast.message(
-          `Bold: ${st.status || "sin estado"}${st.transaction_id ? ` · tx ${st.transaction_id}` : ""}`,
-        );
+        setLinkPaid(false);
+        setCooldown(15);
       }
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "No se pudo consultar Bold");
+      setLinkPaid(false);
+      setCheckError(e instanceof Error ? e.message : "No se pudo consultar Bold");
+      setCooldown(15);
     } finally {
       setCheckBusy(false);
     }
@@ -362,21 +373,33 @@ export function PaymentMethodFields({
                 type="button"
                 variant="outline"
                 className="h-10 w-full rounded-xl"
-                disabled={disabled || checkBusy || !liveLinkId}
+                disabled={disabled || checkBusy || !liveLinkId || cooldown > 0 || linkPaid}
+                aria-describedby="bold-link-status"
                 onClick={() => void checkBoldPayment()}
               >
-                {checkBusy ? "Consultando Bold…" : "Verificar pago en Bold"}
+                {checkBusy ? "Consultando…" : linkPaid ? "Pago confirmado" : "Validar pago en Bold"}
               </Button>
-              {linkStatus ? (
-                <p className="text-[11px] tabular-nums text-muted-foreground">
-                  Estado link: <span className="font-medium text-foreground">{linkStatus}</span>
-                  {linkStatus === "PAID" ? " · listo para marcar pagado" : " · ACTIVE = aún no pagó"}
+              <p
+                id="bold-link-status"
+                role="status"
+                aria-live="polite"
+                className="text-xs text-muted-foreground"
+              >
+                {!liveLinkId
+                  ? "Primero abrí WhatsApp para crear el link."
+                  : checkBusy
+                    ? "Consultando el pago en Bold…"
+                    : linkPaid
+                      ? "Bold confirmó el pago. Al cerrar se vuelve a consultar."
+                      : cooldown > 0
+                        ? `Aún no pagó. Reintentá en ${cooldown} s. Podés cerrar: queda por cobrar.`
+                        : "Consultá Bold. Si aún no pagó, podés reintentar o cerrar: queda por cobrar."}
+              </p>
+              {checkError ? (
+                <p role="alert" className="text-xs text-destructive">
+                  {checkError}. Reintentá o cerrá: queda por cobrar.
                 </p>
               ) : null}
-              <p className="text-[11px] text-muted-foreground">
-                En sandbox Bold no manda webhook: hay que consultar el estado. En prod usamos
-                webhook SALE_APPROVED.
-              </p>
             </div>
           )}
         </div>
