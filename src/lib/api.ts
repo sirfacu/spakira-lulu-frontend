@@ -26,15 +26,15 @@ let meCache: {
 export function getApiBase(): string {
   if (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_URL) {
     const baked = String(import.meta.env.VITE_API_URL).replace(/\/$/, "");
-    // No usar localhost horneado cuando el panel ya está en un dominio público.
-    if (
-      baked &&
-      !(
-        typeof window !== "undefined" &&
-        !/^localhost$|^127\.0\.0\.1$/.test(window.location.hostname) &&
-        /localhost|127\.0\.0\.1/.test(baked)
-      )
-    ) {
+    // No usar la URL horneada si el panel ya está en otro host (túnel, demo).
+    let bakedHost = "";
+    try {
+      bakedHost = baked ? new URL(baked).hostname : "";
+    } catch {
+      bakedHost = "";
+    }
+    const pageHost = typeof window !== "undefined" ? window.location.hostname : "";
+    if (baked && (!pageHost || bakedHost === pageHost)) {
       return baked;
     }
   }
