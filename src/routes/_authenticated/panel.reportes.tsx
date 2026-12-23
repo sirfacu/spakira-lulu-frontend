@@ -84,7 +84,13 @@ export const Route = createFileRoute("/_authenticated/panel/reportes")({
   component: Reportes,
 });
 
-const COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"];
+const COLORS = [
+  "var(--chart-1)",
+  "var(--chart-2)",
+  "var(--chart-3)",
+  "var(--chart-4)",
+  "var(--chart-5)",
+];
 
 function currentYearMonth() {
   const d = new Date();
@@ -132,10 +138,11 @@ function Reportes() {
   }, [enabledMods.join("|")]);
   const selectedReportMods = reportMods.length ? reportMods : enabledMods;
   const modulesCsv = modulesQueryParam(selectedReportMods, enabledMods);
-  const modScopeLabel =
-    !modulesCsv
-      ? "Todos los módulos"
-      : selectedReportMods.map((k) => REPORT_MODULE_LABEL[k as keyof typeof REPORT_MODULE_LABEL] || k).join(" + ");
+  const modScopeLabel = !modulesCsv
+    ? "Todos los módulos"
+    : selectedReportMods
+        .map((k) => REPORT_MODULE_LABEL[k as keyof typeof REPORT_MODULE_LABEL] || k)
+        .join(" + ");
 
   const range = useMemo(() => monthStartEnd(yearMonth), [yearMonth]);
 
@@ -177,9 +184,7 @@ function Reportes() {
         </div>
         <p className="pb-2 text-xs text-muted-foreground" aria-live="polite">
           Alcance:{" "}
-          {reportLocationId === ALL_REPORTS
-            ? "Todas las sedes"
-            : selectedLocation?.name || "Sede"}
+          {reportLocationId === ALL_REPORTS ? "Todas las sedes" : selectedLocation?.name || "Sede"}
           {" · "}
           {modScopeLabel}
           {" · "}
@@ -187,11 +192,7 @@ function Reportes() {
         </p>
       </div>
       {canFinance && enabledMods.length > 0 ? (
-        <div
-          className="mb-4 flex flex-wrap gap-2"
-          role="group"
-          aria-label="Filtrar por módulo"
-        >
+        <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Filtrar por módulo">
           <button
             type="button"
             className={cn(
@@ -225,10 +226,7 @@ function Reportes() {
       ) : null}
 
       <Tabs value={tab} onValueChange={setTab} className="space-y-4">
-        <TabsList
-          className="flex h-auto flex-wrap gap-1"
-          aria-label="Secciones de reportes"
-        >
+        <TabsList className="flex h-auto flex-wrap gap-1" aria-label="Secciones de reportes">
           <TabsTrigger value="resumen">Resumen</TabsTrigger>
           <TabsTrigger value="margen" disabled={!canFinance}>
             Margen servicios
@@ -260,11 +258,7 @@ function Reportes() {
         </TabsContent>
         <TabsContent value="margen" className="space-y-6">
           {canFinance ? (
-            <MargenTab
-              dateFrom={range.from}
-              dateTo={range.to}
-              locationId={scopedLocationId}
-            />
+            <MargenTab dateFrom={range.from} dateTo={range.to} locationId={scopedLocationId} />
           ) : null}
         </TabsContent>
         <TabsContent value="fijos" className="space-y-6">
@@ -369,13 +363,7 @@ function ResumenTab({
       cursor.setDate(cursor.getDate() + 1);
     }
     return days;
-  }, [
-    view.selected,
-    marginsQ.data?.lines,
-    monthQ.data?.series,
-    range.from,
-    range.to,
-  ]);
+  }, [view.selected, marginsQ.data?.lines, monthQ.data?.series, range.from, range.to]);
 
   const pie = useMemo(() => {
     if (view.selected.length === 1 && view.selected[0] === "spa") {
@@ -396,7 +384,9 @@ function ResumenTab({
     <>
       <p className="text-xs text-muted-foreground">
         {locationLabel}
-        {modulesCsv ? ` · ${view.selected.map((k) => REPORT_MODULE_LABEL[k as keyof typeof REPORT_MODULE_LABEL] || k).join(" + ")}` : " · todos los módulos"}
+        {modulesCsv
+          ? ` · ${view.selected.map((k) => REPORT_MODULE_LABEL[k as keyof typeof REPORT_MODULE_LABEL] || k).join(" + ")}`
+          : " · todos los módulos"}
         {" · "}
         pendientes / por validar no entran
         {!view.fixedInRo ? " · fijos fuera del RO (vista filtrada)" : ""}
@@ -418,37 +408,31 @@ function ResumenTab({
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           icon={DollarSign}
-          label={`Ingresos ${yearMonth}`}
+          label={view.vat > 0 ? `Ingresos sin IVA ${yearMonth}` : `Ingresos ${yearMonth}`}
           value={canFinance ? (monthQ.isLoading ? "…" : cop(view.revenue)) : "—"}
+          {...(canFinance && view.vat > 0
+            ? { hint: `IVA cobrado (no es ingreso) ${cop(view.vat)}` }
+            : {})}
           tone="accent"
         />
         <StatCard
           icon={PiggyBank}
           label="Resultado operativo"
-          value={
-            canFinance
-              ? monthQ.isLoading
-                ? "…"
-                : cop(view.operatingResult)
-              : "—"
-          }
+          value={canFinance ? (monthQ.isLoading ? "…" : cop(view.operatingResult)) : "—"}
           tone="mint"
         />
         <StatCard
           icon={CalendarCheck}
           label={`Citas cobradas ${yearMonth}`}
-          value={
-            canFinance
-              ? !showSpaAppts
-                ? "—"
-                : marginsQ.isLoading
-                  ? "…"
-                  : apptCount
-              : "—"
-          }
+          value={canFinance ? (!showSpaAppts ? "—" : marginsQ.isLoading ? "…" : apptCount) : "—"}
           tone="primary"
         />
-        <StatCard icon={Dog} label="Mascotas (total)" value={(pets.data ?? []).length} tone="gold" />
+        <StatCard
+          icon={Dog}
+          label="Mascotas (total)"
+          value={(pets.data ?? []).length}
+          tone="gold"
+        />
       </div>
       {canFinance && view.selected.length > 0 ? (
         <div
@@ -456,32 +440,38 @@ function ResumenTab({
           aria-label="Subtotales por módulo"
         >
           {view.selected.map((k) => {
-              const block = modules[k];
-              if (!block) return null;
-              return (
-                <SectionCard key={k} title={REPORT_MODULE_LABEL[k as keyof typeof REPORT_MODULE_LABEL] || k}>
-                  <p
-                    className="text-2xl font-semibold tabular-nums text-primary"
-                    aria-live="polite"
-                  >
-                    {cop(block.subtotal)}
-                  </p>
-                  <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+            const block = modules[k];
+            if (!block) return null;
+            return (
+              <SectionCard
+                key={k}
+                title={REPORT_MODULE_LABEL[k as keyof typeof REPORT_MODULE_LABEL] || k}
+              >
+                <p className="text-2xl font-semibold tabular-nums text-primary" aria-live="polite">
+                  {cop(block.subtotal)}
+                </p>
+                <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+                  <li className="flex justify-between gap-2">
+                    <span>{Number(block.vat || 0) > 0 ? "Ingresos sin IVA" : "Ingresos"}</span>
+                    <span className="tabular-nums text-foreground">{cop(block.revenue)}</span>
+                  </li>
+                  {Number(block.vat || 0) > 0 ? (
                     <li className="flex justify-between gap-2">
-                      <span>Ingresos</span>
-                      <span className="tabular-nums text-foreground">{cop(block.revenue)}</span>
+                      <span>IVA cobrado (no es ingreso)</span>
+                      <span className="tabular-nums text-foreground">{cop(block.vat)}</span>
                     </li>
-                    <li className="flex justify-between gap-2">
-                      <span>Costos / fees</span>
-                      <span className="tabular-nums text-foreground">{cop(block.cost)}</span>
-                    </li>
-                  </ul>
-                  {block.note ? (
-                    <p className="mt-2 text-[11px] text-muted-foreground">{block.note}</p>
                   ) : null}
-                </SectionCard>
-              );
-            })}
+                  <li className="flex justify-between gap-2">
+                    <span>Costos / fees</span>
+                    <span className="tabular-nums text-foreground">{cop(block.cost)}</span>
+                  </li>
+                </ul>
+                {block.note ? (
+                  <p className="mt-2 text-[11px] text-muted-foreground">{block.note}</p>
+                ) : null}
+              </SectionCard>
+            );
+          })}
         </div>
       ) : null}
 
@@ -577,7 +567,12 @@ function MargenTab({
       ) : null}
       {s ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard icon={DollarSign} label="Cobrado servicios" value={cop(s.revenue)} tone="accent" />
+          <StatCard
+            icon={DollarSign}
+            label="Cobrado servicios"
+            value={cop(s.revenue)}
+            tone="accent"
+          />
           <StatCard icon={Wallet} label="Insumos" value={cop(s.materials_cost)} tone="gold" />
           <StatCard
             icon={Scissors}
@@ -693,7 +688,9 @@ function MargenTab({
                   <td className="py-2 tabular-nums font-medium">
                     {cop(line.contribution_margin)}
                     {line.margin_pct != null ? (
-                      <span className="ml-1 text-xs text-muted-foreground">({line.margin_pct}%)</span>
+                      <span className="ml-1 text-xs text-muted-foreground">
+                        ({line.margin_pct}%)
+                      </span>
                     ) : null}
                   </td>
                 </tr>
@@ -794,7 +791,9 @@ function AppointmentCostDialog({
                   </li>
                 </ul>
               ) : (
-                <p className="text-xs text-muted-foreground">Sin snapshot de insumos en esta cita.</p>
+                <p className="text-xs text-muted-foreground">
+                  Sin snapshot de insumos en esta cita.
+                </p>
               )}
             </div>
 
@@ -1041,7 +1040,13 @@ function FixedCostRow({
         value={entry.location_id || ""}
         disabled={readOnly || busy}
         aria-label="Sede del gasto"
-        onChange={(e) => onSave({ ...entry, label: label.trim() || entry.label, location_id: e.target.value || null })}
+        onChange={(e) =>
+          onSave({
+            ...entry,
+            label: label.trim() || entry.label,
+            location_id: e.target.value || null,
+          })
+        }
       >
         <option value="">Toda la instalación</option>
         {locations.map((loc) => (
@@ -1294,7 +1299,9 @@ function MesTab({
               </ul>
               {fijoLines.length ? (
                 <div className="mt-4 border-t border-border/60 pt-3">
-                  <p className="mb-2 text-xs font-medium text-foreground">Desglose de gastos fijos</p>
+                  <p className="mb-2 text-xs font-medium text-foreground">
+                    Desglose de gastos fijos
+                  </p>
                   <ul className="space-y-2">
                     {fijoLines.map((ln) => {
                       const pct = fijos > 0 ? Math.round((ln.amount / fijos) * 100) : 0;
@@ -1331,7 +1338,8 @@ function MesTab({
                             {ln.label} · {ln.sales_count} cobro{ln.sales_count === 1 ? "" : "s"}
                           </span>
                           <span className="shrink-0 tabular-nums text-foreground">
-                            margen {cop(ln.channel_margin ?? (ln.client_surcharge ?? 0) - ln.commission)}
+                            margen{" "}
+                            {cop(ln.channel_margin ?? (ln.client_surcharge ?? 0) - ln.commission)}
                           </span>
                         </div>
                         <div className="flex justify-between gap-2 text-muted-foreground">
@@ -1349,14 +1357,22 @@ function MesTab({
               {view.selected.map((key) => {
                 const block = view.modules[key];
                 if (!block) return null;
-                const label =
-                  REPORT_MODULE_LABEL[key as keyof typeof REPORT_MODULE_LABEL] || key;
+                const label = REPORT_MODULE_LABEL[key as keyof typeof REPORT_MODULE_LABEL] || key;
                 return (
                   <div key={key} className="mb-3 border-b border-border/50 pb-2 last:border-0">
                     <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                       {label}
                     </p>
-                    <PnlLine label="Ingresos" amount={block.revenue} />
+                    <PnlLine
+                      label={Number(block.vat || 0) > 0 ? "Ingresos sin IVA" : "Ingresos"}
+                      amount={block.revenue}
+                    />
+                    {Number(block.vat || 0) > 0 ? (
+                      <p className="flex justify-between gap-2 pl-3 text-xs text-muted-foreground">
+                        <span>IVA cobrado (no es ingreso)</span>
+                        <span className="tabular-nums">{cop(block.vat)}</span>
+                      </p>
+                    ) : null}
                     <PnlLine label="Costos / fees" amount={block.cost} kind="cost" />
                     <PnlLine label={`Subtotal ${label}`} amount={block.subtotal} kind="total" />
                     {block.note ? (
@@ -1374,7 +1390,11 @@ function MesTab({
                   {extrasRev > 0 ? (
                     <>
                       <PnlLine label="Adicionales cobrados" amount={extrasRev} />
-                      <PnlLine label="Costo de compra (adicionales)" amount={extrasCost} kind="cost" />
+                      <PnlLine
+                        label="Costo de compra (adicionales)"
+                        amount={extrasCost}
+                        kind="cost"
+                      />
                       <PnlLine label="Margen adicionales" amount={extrasMargin} />
                     </>
                   ) : null}
@@ -1392,8 +1412,7 @@ function MesTab({
               {view.selected.includes("hotel") && (d.sales.hotel ?? 0) > 0 ? (
                 <PnlLine label="Ventas hotel (cobradas)" amount={d.sales.hotel ?? 0} />
               ) : null}
-              {view.selected.includes("veterinary") &&
-              (d.veterinary_charges?.cobradas ?? 0) > 0 ? (
+              {view.selected.includes("veterinary") && (d.veterinary_charges?.cobradas ?? 0) > 0 ? (
                 <PnlLine
                   label="Cargos veterinaria cobrados"
                   amount={d.veterinary_charges?.cobradas ?? 0}
@@ -1415,7 +1434,7 @@ function MesTab({
                 <>
                   <PnlLine label="Cargo canales (cliente)" amount={canalesCargo} />
                   <PnlLine label="Tarifa de medios (costo)" amount={medios} kind="cost" />
-                  {(canalesCargo > 0 || medios > 0) ? (
+                  {canalesCargo > 0 || medios > 0 ? (
                     <PnlLine label="Margen de canales" amount={canalesMargen} />
                   ) : null}
                 </>
@@ -1587,9 +1606,7 @@ function CierreTab({
         {monthQ.data?.close?.closed_at ? (
           <p className="mt-3 text-xs text-muted-foreground">
             Cerrado el {shortDate(monthQ.data.close.closed_at)}
-            {monthQ.data.close.closed_by_email
-              ? ` · ${monthQ.data.close.closed_by_email}`
-              : ""}
+            {monthQ.data.close.closed_by_email ? ` · ${monthQ.data.close.closed_by_email}` : ""}
           </p>
         ) : null}
       </SectionCard>

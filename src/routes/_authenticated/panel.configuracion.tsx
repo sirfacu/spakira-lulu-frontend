@@ -27,6 +27,7 @@ import { EmailTemplatesPanel, MailConfigPanel } from "@/components/config-email-
 import { ConfigBusinessHoursPanel } from "@/components/config-business-hours-panel";
 import { ConfigHomePanel } from "@/components/config-home-panel";
 import { ConfigPaymentMethodsPanel } from "@/components/config-payment-methods-panel";
+import { ConfigInvoiceIssuerPanel } from "@/components/config-invoice-issuer-panel";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -740,6 +741,8 @@ function Configuracion() {
                 </div>
               </SectionCard>
             ) : null}
+
+            {isAdmin ? <ConfigInvoiceIssuerPanel /> : null}
           </div>
 
           {isAdmin ? <ConfigBusinessHoursPanel /> : null}

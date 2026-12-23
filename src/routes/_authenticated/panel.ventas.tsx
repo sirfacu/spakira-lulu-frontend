@@ -2,16 +2,17 @@ import { useEffect, useState } from "react";
 import { createFileRoute, useRouteContext } from "@tanstack/react-router";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { DollarSign, TrendingUp, Receipt, Sparkles, Plus, Minus, Trash2, FileText } from "lucide-react";
 import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  CartesianGrid,
-} from "recharts";
+  DollarSign,
+  TrendingUp,
+  Receipt,
+  Sparkles,
+  Plus,
+  Minus,
+  Trash2,
+  FileText,
+} from "lucide-react";
+import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 import { AppShell } from "@/components/app-shell";
 import { StatCard, SectionCard, Empty, StatusPill } from "@/components/ui-kit";
 import { Button } from "@/components/ui/button";
@@ -48,6 +49,8 @@ import {
 import type { BoldChannel } from "@/lib/bold-payment-message";
 import { cop, dayKey, salePaymentMeta, shortDate } from "@/lib/format";
 import { paymentChargeBreakdown } from "@/lib/payment-fee";
+import { ChargeSummaryLine } from "@/components/charge-summary-line";
+import { vatConfigFromSettings, vatRowLabel } from "@/lib/vat";
 import { requirePathAccess } from "@/lib/route-access";
 import { isActiveSale, permissionsFor } from "@/lib/roles";
 import { WorkingLocationBar } from "@/components/working-location-bar";
@@ -109,9 +112,7 @@ function Ventas() {
   const owners = useQuery(ownersQuery);
   const staff = useQuery({ ...staffQuery, enabled: perms.isAdmin });
   const services = useQuery(panelServicesQuery);
-  const shop = useQuery(
-    locationId ? inventoryShopAtLocationQuery(locationId) : inventoryShopQuery,
-  );
+  const shop = useQuery(locationId ? inventoryShopAtLocationQuery(locationId) : inventoryShopQuery);
   const payMethods = useQuery(paymentMethodsQuery);
   const business = useQuery({ queryKey: ["business-settings"], queryFn: getBusinessSettings });
   const myStaff = useQuery({
@@ -157,7 +158,8 @@ function Ventas() {
   const discount = shownPromo?.valid ? Number(shownPromo.discount_amount || 0) : 0;
   const netTotal = Math.max(0, grandTotal - discount);
   const selectedPay = (payMethods.data ?? []).find((m) => m.code === method);
-  const charge = paymentChargeBreakdown(netTotal, selectedPay);
+  const vatConfig = vatConfigFromSettings(business.data);
+  const charge = paymentChargeBreakdown(netTotal, selectedPay, vatConfig);
 
   useEffect(() => {
     if (!ownerId || grandTotal <= 0 || manualPromo) {
@@ -233,8 +235,12 @@ function Ventas() {
         service_id: serviceId || null,
         lines: cart.map((l) => ({ inventory_item_id: l.id, quantity: l.quantity })),
         ...(promo?.valid && promo.code ? { coupon_code: promo.code } : {}),
-        ...(promo?.valid && promo.loyalty_reward_id ? { loyalty_reward_id: promo.loyalty_reward_id } : {}),
-        ...(promo?.valid && promo.promotion_id && !promo.code ? { promotion_id: promo.promotion_id } : {}),
+        ...(promo?.valid && promo.loyalty_reward_id
+          ? { loyalty_reward_id: promo.loyalty_reward_id }
+          : {}),
+        ...(promo?.valid && promo.promotion_id && !promo.code
+          ? { promotion_id: promo.promotion_id }
+          : {}),
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["sales"] });
@@ -264,11 +270,14 @@ function Ventas() {
     const key = dayKey(d);
     return {
       day: shortDate(d.toISOString()),
-      total: all.filter((s) => dayKey(new Date(s.sold_at)) === key).reduce((a, s) => a + Number(s.total), 0),
+      total: all
+        .filter((s) => dayKey(new Date(s.sold_at)) === key)
+        .reduce((a, s) => a + Number(s.total), 0),
     };
   });
 
   const canSubmit =
+    !business.isPending &&
     (!!serviceId || cart.length > 0) &&
     !!method &&
     (!selectedPay?.require_evidence || !!evidenceUrl) &&
@@ -295,8 +304,18 @@ function Ventas() {
       />
       {canSeeAnalytics ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard icon={DollarSign} label="Ventas del día" value={cop(todayTotal)} tone="accent" />
-          <StatCard icon={TrendingUp} label="Ventas del mes" value={cop(monthTotal)} tone="primary" />
+          <StatCard
+            icon={DollarSign}
+            label="Ventas del día"
+            value={cop(todayTotal)}
+            tone="accent"
+          />
+          <StatCard
+            icon={TrendingUp}
+            label="Ventas del mes"
+            value={cop(monthTotal)}
+            tone="primary"
+          />
           <StatCard icon={Receipt} label="Ticket promedio" value={cop(avg)} tone="gold" />
           <StatCard
             icon={Sparkles}
@@ -340,7 +359,10 @@ function Ventas() {
                   ))}
                 </SelectContent>
               </Select>
-              <Select value={serviceId || "__none"} onValueChange={(v) => setServiceId(v === "__none" ? "" : v)}>
+              <Select
+                value={serviceId || "__none"}
+                onValueChange={(v) => setServiceId(v === "__none" ? "" : v)}
+              >
                 <SelectTrigger className="h-12 rounded-xl">
                   <SelectValue placeholder="Servicio (opcional)" />
                 </SelectTrigger>
@@ -353,11 +375,7 @@ function Ventas() {
                   ))}
                 </SelectContent>
               </Select>
-              <Select
-                value={staffId}
-                onValueChange={setStaffId}
-                disabled={perms.isColaborador}
-              >
+              <Select value={staffId} onValueChange={setStaffId} disabled={perms.isColaborador}>
                 <SelectTrigger className="h-12 rounded-xl">
                   <SelectValue placeholder="Encargado" />
                 </SelectTrigger>
@@ -382,15 +400,15 @@ function Ventas() {
                 evidenceUrl={evidenceUrl}
                 onEvidenceUrl={setEvidenceUrl}
                 baseTotal={netTotal}
+                vat={vatConfig}
+                disabled={business.isPending}
                 boldChannel={boldChannel}
                 onBoldChannelChange={setBoldChannel}
                 boldContext={{
                   petName: null,
                   serviceName: service?.name || (cart.length ? "venta mostrador" : "venta"),
                   ownerName:
-                    selectedOwner?.system_key === "mostrador"
-                      ? null
-                      : selectedOwner?.full_name,
+                    selectedOwner?.system_key === "mostrador" ? null : selectedOwner?.full_name,
                   ownerPhone: selectedOwner?.phone,
                   ownerWhatsapp: selectedOwner?.whatsapp,
                   ownerPiiMasked: selectedOwner?.pii_masked,
@@ -414,7 +432,10 @@ function Ventas() {
               <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Vitrina
               </p>
-              <Select value={productId || "__none"} onValueChange={(v) => v !== "__none" && addProduct(v)}>
+              <Select
+                value={productId || "__none"}
+                onValueChange={(v) => v !== "__none" && addProduct(v)}
+              >
                 <SelectTrigger className="h-12 rounded-xl">
                   <SelectValue placeholder="Agregar producto (galletas, collares, BARF…)" />
                 </SelectTrigger>
@@ -497,16 +518,16 @@ function Ventas() {
 
             <div className="mt-5 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 rounded-2xl bg-secondary/60 p-5">
               <div className="min-w-0">
-                <p className="text-xs uppercase tracking-wider text-muted-foreground">Total a cobrar</p>
-                <p className="font-display text-3xl font-bold text-accent">{cop(charge.amountDue)}</p>
-                {charge.fee > 0 ? (
-                  <p className="text-xs text-muted-foreground">
-                    Servicio {cop(charge.serviceTotal)} + comisión medio {cop(charge.fee)}
-                  </p>
-                ) : null}
+                <p className="text-xs uppercase tracking-wider text-muted-foreground">
+                  Total a cobrar
+                </p>
+                <p className="font-display text-3xl font-bold tabular-nums text-accent">
+                  {cop(charge.amountDue)}
+                </p>
+                <ChargeSummaryLine charge={charge} />
                 {discount > 0 ? (
-                  <p className="text-xs text-muted-foreground">
-                    Antes {cop(grandTotal)}
+                  <p className="text-xs text-muted-foreground tabular-nums">
+                    Descuento −{cop(discount)}
                     {shownPromo?.name ? ` · ${shownPromo.name}` : ""}
                     {shownPromo?.applies_to === "services" ? " · solo el servicio" : ""}
                     {shownPromo?.applies_to === "store" ? " · solo cosas sueltas" : ""}
@@ -546,39 +567,43 @@ function Ventas() {
                       {all.map((s) => {
                         const payMeta = salePaymentMeta(s);
                         return (
-                        <tr
-                          key={s.id}
-                          className="cursor-pointer border-b border-border/60 last:border-0 hover:bg-secondary/40"
-                          onClick={() => setDetailSaleId(s.id)}
-                        >
-                          <td className="py-3 text-muted-foreground">{shortDate(s.sold_at)}</td>
-                          <td className="py-3 text-muted-foreground">
-                            {s.source === "cita"
-                              ? s.service_name
-                                ? `Spa · Servicio${s.pet_name ? ` · ${s.pet_name}` : ""}`
-                                : "Spa · Servicio"
-                              : s.source === "hotel"
-                                ? "Hotel"
-                                : s.source === "veterinary" || s.source === "veterinaria"
-                                  ? "Veterinaria"
-                                  : "Spa · Mostrador"}
-                          </td>
-                          <td className="py-3 font-medium text-foreground">
-                            {s.owners?.full_name ?? "—"}
-                          </td>
-                          <td className="py-3 text-muted-foreground">{s.staff?.full_name ?? "—"}</td>
-                          <td className="py-3 text-muted-foreground">
-                            {s.payment_method_label || s.payment_method}
-                          </td>
-                          <td className="py-3">
-                            <StatusPill
-                              label={payMeta.label}
-                              className={payMeta.className}
-                              hint={payMeta.hint}
-                            />
-                          </td>
-                          <td className="py-3 text-right font-semibold text-accent">{cop(s.total)}</td>
-                        </tr>
+                          <tr
+                            key={s.id}
+                            className="cursor-pointer border-b border-border/60 last:border-0 hover:bg-secondary/40"
+                            onClick={() => setDetailSaleId(s.id)}
+                          >
+                            <td className="py-3 text-muted-foreground">{shortDate(s.sold_at)}</td>
+                            <td className="py-3 text-muted-foreground">
+                              {s.source === "cita"
+                                ? s.service_name
+                                  ? `Spa · Servicio${s.pet_name ? ` · ${s.pet_name}` : ""}`
+                                  : "Spa · Servicio"
+                                : s.source === "hotel"
+                                  ? "Hotel"
+                                  : s.source === "veterinary" || s.source === "veterinaria"
+                                    ? "Veterinaria"
+                                    : "Spa · Mostrador"}
+                            </td>
+                            <td className="py-3 font-medium text-foreground">
+                              {s.owners?.full_name ?? "—"}
+                            </td>
+                            <td className="py-3 text-muted-foreground">
+                              {s.staff?.full_name ?? "—"}
+                            </td>
+                            <td className="py-3 text-muted-foreground">
+                              {s.payment_method_label || s.payment_method}
+                            </td>
+                            <td className="py-3">
+                              <StatusPill
+                                label={payMeta.label}
+                                className={payMeta.className}
+                                hint={payMeta.hint}
+                              />
+                            </td>
+                            <td className="py-3 text-right font-semibold text-accent">
+                              {cop(s.total)}
+                            </td>
+                          </tr>
                         );
                       })}
                     </tbody>
@@ -593,7 +618,11 @@ function Ventas() {
                 <div className="h-[280px] w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={chart} margin={{ left: -12, right: 8, top: 8 }}>
-                      <CartesianGrid strokeDasharray="4 6" stroke="var(--border)" vertical={false} />
+                      <CartesianGrid
+                        strokeDasharray="4 6"
+                        stroke="var(--border)"
+                        vertical={false}
+                      />
                       <XAxis
                         dataKey="day"
                         tickLine={false}
@@ -618,7 +647,12 @@ function Ventas() {
                           fontSize: 12,
                         }}
                       />
-                      <Bar dataKey="total" fill="var(--chart-1)" radius={[10, 10, 0, 0]} barSize={34} />
+                      <Bar
+                        dataKey="total"
+                        fill="var(--chart-1)"
+                        radius={[10, 10, 0, 0]}
+                        barSize={34}
+                      />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -652,8 +686,7 @@ function Ventas() {
                     ? `Spa · Servicio${saleDetail.pet_name ? ` · ${saleDetail.pet_name}` : ""}`
                     : saleDetail.source === "hotel"
                       ? "Hotel"
-                      : saleDetail.source === "veterinary" ||
-                          saleDetail.source === "veterinaria"
+                      : saleDetail.source === "veterinary" || saleDetail.source === "veterinaria"
                         ? "Veterinaria"
                         : "Spa · Mostrador"}
                 </p>
@@ -689,6 +722,18 @@ function Ventas() {
                   <p>
                     <span className="text-muted-foreground">Cargo al cliente (canales) · </span>
                     {cop(saleDetail.payment_client_surcharge ?? 0)}
+                  </p>
+                ) : null}
+                {Number(saleDetail.vat_amount ?? 0) > 0 ? (
+                  <p>
+                    <span className="text-muted-foreground">
+                      {vatRowLabel({
+                        rate: saleDetail.vat_rate == null ? null : Number(saleDetail.vat_rate),
+                        included: saleDetail.prices_include_vat === true,
+                      })}{" "}
+                      ·{" "}
+                    </span>
+                    <span className="tabular-nums">{cop(Number(saleDetail.vat_amount))}</span>
                   </p>
                 ) : null}
                 {saleDetail.invoice_number ? (

@@ -11,6 +11,8 @@ export const REPORT_MODULE_LABEL: Record<ReportModuleKey, string> = {
 
 export type ModuleBlock = {
   revenue?: number;
+  /** IVA cobrado aparte; no es ingreso. Ausente en cierres anteriores al IVA. */
+  vat?: number;
   cost?: number;
   fees?: number;
   subtotal?: number;
@@ -26,10 +28,7 @@ export type MonthFinanceLike = {
 };
 
 /** Query `modules=` para API (vacío / todos ON → undefined). */
-export function modulesQueryParam(
-  selected: string[],
-  enabledAll: string[],
-): string | undefined {
+export function modulesQueryParam(selected: string[], enabledAll: string[]): string | undefined {
   const enabled = REPORT_MODULE_ORDER.filter((k) => enabledAll.includes(k));
   const sel = REPORT_MODULE_ORDER.filter((k) => selected.includes(k) && enabled.includes(k));
   if (!sel.length || sel.length === enabled.length) return undefined;
@@ -47,25 +46,26 @@ export function viewMonthFinance(
   modules: Record<string, ModuleBlock>;
   selected: string[];
   revenue: number;
+  vat: number;
   operatingResult: number;
   fixedInRo: boolean;
   allSelected: boolean;
 } {
   const enabled = REPORT_MODULE_ORDER.filter((k) => data?.modules?.[k]);
-  const selected = (
-    selectedMods.length
-      ? REPORT_MODULE_ORDER.filter((k) => selectedMods.includes(k) && enabled.includes(k))
-      : enabled
-  );
+  const selected = selectedMods.length
+    ? REPORT_MODULE_ORDER.filter((k) => selectedMods.includes(k) && enabled.includes(k))
+    : enabled;
   const safeSel = selected.length ? selected : enabled;
   const modules: Record<string, ModuleBlock> = {};
   let revenue = 0;
+  let vat = 0;
   let subtotalSum = 0;
   for (const k of safeSel) {
     const b = data?.modules?.[k];
     if (!b) continue;
     modules[k] = b;
     revenue += Number(b.revenue || 0);
+    vat += Number(b.vat || 0);
     subtotalSum += Number(b.subtotal || 0);
   }
   const allSelected = safeSel.length === enabled.length && enabled.length > 0;
@@ -76,6 +76,7 @@ export function viewMonthFinance(
     modules,
     selected: safeSel,
     revenue,
+    vat,
     operatingResult,
     fixedInRo,
     allSelected,

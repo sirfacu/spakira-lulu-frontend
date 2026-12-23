@@ -19,16 +19,24 @@ import {
 import { cop } from "@/lib/format";
 import {
   TECH_SERVICES_LABEL,
+  chargeIncludedVatText,
+  chargeSummaryText,
+  formatClientChargeLabel,
   formatPaymentCommissionTariff,
   paymentChargeBreakdown,
   paymentMethodSelectLabel,
+  type PaymentCharge,
 } from "@/lib/payment-fee";
-import {
-  createBoldPaymentLink,
-  fetchBoldPaymentLink,
-  type PaymentMethod,
-} from "@/lib/spa-queries";
+import { createBoldPaymentLink, fetchBoldPaymentLink, type PaymentMethod } from "@/lib/spa-queries";
 import { buildWhatsAppLink } from "@/lib/whatsapp-link";
+import type { VatConfig } from "@/lib/vat";
+
+function deviceAmountNote(charge: PaymentCharge): string {
+  const parts = ["servicio"];
+  if (charge.clientSurcharge > 0) parts.push(TECH_SERVICES_LABEL.toLowerCase());
+  if (charge.vat.amount > 0 && !charge.vat.included) parts.push("IVA");
+  return parts.length > 1 ? ` (${parts.join(" + ")})` : "";
+}
 
 function boldLinkIdFromUrl(url: string | null | undefined): string | null {
   const m = String(url || "").match(/LNK_[A-Z0-9]+/i);
@@ -58,6 +66,8 @@ type Props = {
   disabled?: boolean;
   /** Neto del servicio/productos (antes de comisión del medio). */
   baseTotal?: number;
+  /** IVA del negocio; el servidor lo vuelve a calcular al cerrar. */
+  vat?: VatConfig | null;
   /** Contexto para canales Bold (aparato / WhatsApp). */
   boldContext?: BoldCheckoutContext | null;
   boldChannel?: BoldChannel;
@@ -74,6 +84,7 @@ export function PaymentMethodFields({
   onEvidenceUrl,
   disabled,
   baseTotal,
+  vat,
   boldContext,
   boldChannel: boldChannelProp,
   onBoldChannelChange,
@@ -90,10 +101,8 @@ export function PaymentMethodFields({
   const selected = methods.find((m) => m.code === methodCode);
   const needsEvidence = Boolean(selected?.require_evidence);
   const base = typeof baseTotal === "number" ? baseTotal : null;
-  const charge =
-    base != null && selected
-      ? paymentChargeBreakdown(base, selected)
-      : null;
+  const charge = base != null && selected ? paymentChargeBreakdown(base, selected, vat) : null;
+  const amountDue = charge?.amountDue ?? null;
   const showBoldChannels = isBoldPaymentMethod(selected) && Boolean(boldContext);
   const channel = boldChannelProp ?? localChannel;
 
@@ -107,7 +116,7 @@ export function PaymentMethodFields({
     setLocalChannel("device");
     setLiveSessionUrl(null);
     setLinkStatus(null);
-  }, [showBoldChannels, methodCode, base]);
+  }, [showBoldChannels, methodCode, amountDue]);
 
   const sessionUrl = liveSessionUrl || boldContext?.paymentSessionUrl || null;
   const liveLinkId = boldLinkIdFromUrl(sessionUrl);
@@ -194,13 +203,10 @@ export function PaymentMethodFields({
       serviceTotal: charge.serviceTotal,
       fee: charge.passToClient ? charge.fee : 0,
       amountDue: charge.amountDue,
-      method: selected,
+      vat: charge.vat,
       paymentSessionUrl: payUrl,
     });
-    const href = buildWhatsAppLink(
-      boldContext.ownerWhatsapp || boldContext.ownerPhone,
-      message,
-    );
+    const href = buildWhatsAppLink(boldContext.ownerWhatsapp || boldContext.ownerPhone, message);
     if (!href) {
       toast.error("No hay WhatsApp ni teléfono en la ficha del dueño.");
       return;
@@ -226,13 +232,17 @@ export function PaymentMethodFields({
         </Select>
       </div>
 
-      {selected && charge && (charge.passToClient ? charge.clientSurcharge > 0 : charge.mediumTariff > 0) ? (
+      {selected &&
+      charge &&
+      (charge.passToClient ? charge.clientSurcharge > 0 : charge.mediumTariff > 0) ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
           <p className="font-medium">
             {selected.label}
-            {formatPaymentCommissionTariff(selected)
-              ? ` · tarifa ${formatPaymentCommissionTariff(selected)}`
-              : ""}
+            {charge.passToClient
+              ? ` · ${formatClientChargeLabel(selected)} ${TECH_SERVICES_LABEL}`
+              : formatPaymentCommissionTariff(selected)
+                ? ` · tarifa ${formatPaymentCommissionTariff(selected)} (costo del spa)`
+                : ""}
           </p>
           <p className="mt-0.5 text-amber-900/80">
             {charge.passToClient
@@ -242,17 +252,14 @@ export function PaymentMethodFields({
           <p className="mt-1 tabular-nums">
             {charge.passToClient ? (
               <>
-                Servicio {cop(charge.serviceTotal)} + {TECH_SERVICES_LABEL}{" "}
-                {cop(charge.clientSurcharge)} ={" "}
+                {chargeSummaryText(charge)} ={" "}
                 <span className="font-semibold">cobrar {cop(charge.amountDue)}</span>
+                {chargeIncludedVatText(charge) ? ` · ${chargeIncludedVatText(charge)}` : null}
               </>
             ) : (
               <>
                 Cobrar {cop(charge.amountDue)}
-                <span className="text-amber-900/70">
-                  {" "}
-                  · costo {cop(charge.mediumTariff)}
-                </span>
+                <span className="text-amber-900/70"> · costo {cop(charge.mediumTariff)}</span>
               </>
             )}
           </p>
@@ -268,6 +275,7 @@ export function PaymentMethodFields({
             <button
               type="button"
               disabled={disabled}
+              aria-pressed={channel === "device"}
               onClick={() => setChannel("device")}
               className={`rounded-xl border px-3 py-2.5 text-left text-sm transition-colors ${
                 channel === "device"
@@ -276,7 +284,7 @@ export function PaymentMethodFields({
               }`}
             >
               <span className="flex items-center gap-2 font-medium">
-                <QrCode className="h-4 w-4 text-primary" />
+                <QrCode className="h-4 w-4 text-primary" aria-hidden />
                 Aparato Bold (QR / datáfono)
               </span>
               <span className="mt-1 block text-[11px] text-muted-foreground">
@@ -286,6 +294,7 @@ export function PaymentMethodFields({
             <button
               type="button"
               disabled={disabled}
+              aria-pressed={channel === "whatsapp"}
               onClick={() => setChannel("whatsapp")}
               className={`rounded-xl border px-3 py-2.5 text-left text-sm transition-colors ${
                 channel === "whatsapp"
@@ -294,7 +303,7 @@ export function PaymentMethodFields({
               }`}
             >
               <span className="flex items-center gap-2 font-medium">
-                <MessageCircle className="h-4 w-4 text-primary" />
+                <MessageCircle className="h-4 w-4 text-primary" aria-hidden />
                 Link por WhatsApp
               </span>
               <span className="mt-1 block text-[11px] text-muted-foreground">
@@ -316,9 +325,9 @@ export function PaymentMethodFields({
               />
               <p>
                 Cobrás{" "}
-                <span className="font-semibold text-foreground">{cop(charge.amountDue)}</span> en
-                el Bold de mostrador (servicio + comisión). Cuando el aparato confirme, marcá
-                pagado y finalizá.
+                <span className="font-semibold text-foreground">{cop(charge.amountDue)}</span> en el
+                Bold de mostrador
+                {deviceAmountNote(charge)}. Cuando el aparato confirme, marcá pagado y finalizá.
               </p>
             </div>
           ) : (
@@ -333,7 +342,7 @@ export function PaymentMethodFields({
                   serviceTotal: charge.serviceTotal,
                   fee: charge.passToClient ? charge.fee : 0,
                   amountDue: charge.amountDue,
-                  method: selected!,
+                  vat: charge.vat,
                   paymentSessionUrl: sessionUrl,
                 })}
               </pre>
