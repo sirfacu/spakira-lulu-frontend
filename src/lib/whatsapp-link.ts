@@ -11,7 +11,8 @@ export function buildWhatsAppLink(
   if (digits.length <= 10) {
     digits = `${defaultCountryCode}${digits}`;
   }
-  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+  // wa.me redirige y daña los emojis; este destino conserva el texto.
+  return `https://api.whatsapp.com/send?phone=${digits}&text=${encodeURIComponent(message)}`;
 }
 
 export type OwnerChatTarget = {

@@ -1,3 +1,4 @@
+import { pageTitle } from "@/lib/page-title";
 import { useEffect, useState } from "react";
 import { createFileRoute, useRouteContext } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -43,17 +44,18 @@ import {
 import { requirePathAccess } from "@/lib/route-access";
 import { permissionsFor } from "@/lib/roles";
 import { mapsEmbedSrc, publicLocationLabel } from "@/lib/location-display";
+import { instagramError, normalizeInstagram } from "@/lib/invoice-issuer";
 
 export const Route = createFileRoute("/_authenticated/panel/configuracion")({
   beforeLoad: requirePathAccess("/panel/configuracion"),
   head: () => ({
     meta: [
-      { title: "Configuración | Spa Kira" },
+      { title: pageTitle("Configuración") },
       {
         name: "description",
         content: "Datos del negocio, horarios y preferencias del panel administrativo de Spa Kira.",
       },
-      { property: "og:title", content: "Configuración | Spa Kira" },
+      { property: "og:title", content: pageTitle("Configuración") },
       { property: "og:description", content: "Preferencias del panel administrativo." },
     ],
   }),
@@ -80,6 +82,8 @@ function Configuracion() {
   const [logoBusy, setLogoBusy] = useState(false);
   const [address, setAddress] = useState("Bogotá, Colombia");
   const [whatsapp, setWhatsapp] = useState("+57 310 555 1234");
+  const [instagram, setInstagram] = useState("");
+  const [instagramFieldError, setInstagramFieldError] = useState<string | undefined>();
   const [contactEmail, setContactEmail] = useState("spakiraluxury@e-mac.co");
   const [siteUrl, setSiteUrl] = useState("https://spakira.e-mac.co");
   const [legalFrom, setLegalFrom] = useState("2026-08-26");
@@ -110,6 +114,8 @@ function Configuracion() {
     setLogoUrl(business.data.logo_url?.trim() || null);
     setAddress(business.data.address || "");
     setWhatsapp(business.data.whatsapp || "");
+    setInstagram(business.data.instagram || "");
+    setInstagramFieldError(undefined);
     setContactEmail(business.data.contact_email || "");
     setSiteUrl(business.data.site_url || "");
     setLegalFrom((business.data.legal_effective_from || "").slice(0, 10));
@@ -148,6 +154,12 @@ function Configuracion() {
       if (!address.trim() && !city.trim()) {
         throw new Error("La sede necesita al menos dirección o ciudad.");
       }
+      const igError = instagramError(instagram);
+      if (igError) {
+        setInstagramFieldError(igError);
+        throw new Error(igError);
+      }
+      setInstagramFieldError(undefined);
       return patchBusinessSettings({
         trade_name: `${shortName.trim()} ${brandName.trim()}`.trim(),
         slogan: descriptor.trim(),
@@ -158,6 +170,7 @@ function Configuracion() {
         logo_url: logoUrl,
         address: address.trim(),
         whatsapp: whatsapp.trim(),
+        instagram: normalizeInstagram(instagram) ?? "",
         city: city.trim(),
         region: region.trim(),
         address_reference: addressReference.trim(),
@@ -485,8 +498,36 @@ function Configuracion() {
                   onStyleChange={(next) => setIdentityStyles((s) => ({ ...s, descriptor: next }))}
                 />
                 <div className="space-y-2">
-                  <Label>WhatsApp de contacto</Label>
-                  <Input value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} className="h-11 rounded-xl" />
+                  <Label htmlFor="identity-whatsapp">WhatsApp de contacto</Label>
+                  <Input
+                    id="identity-whatsapp"
+                    value={whatsapp}
+                    onChange={(e) => setWhatsapp(e.target.value)}
+                    className="h-11 rounded-xl"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="identity-instagram">Instagram</Label>
+                  <Input
+                    id="identity-instagram"
+                    value={instagram}
+                    onChange={(e) => {
+                      setInstagram(e.target.value);
+                      setInstagramFieldError(undefined);
+                    }}
+                    maxLength={120}
+                    autoComplete="off"
+                    spellCheck={false}
+                    className="h-11 rounded-xl"
+                    placeholder="usuario"
+                    aria-invalid={instagramFieldError ? true : undefined}
+                    aria-describedby={instagramFieldError ? "identity-instagram-error" : undefined}
+                  />
+                  {instagramFieldError ? (
+                    <p id="identity-instagram-error" role="alert" className="text-xs text-destructive">
+                      {instagramFieldError}
+                    </p>
+                  ) : null}
                 </div>
               </div>
             </SectionCard>
@@ -830,7 +871,7 @@ function Configuracion() {
           {correosSub === "plantillas" ? (
             <>
               <p className="mb-4 text-sm text-muted-foreground">
-                Editá el HTML de los avisos (agenda y facturas). Usá las variables para insertar datos reales al enviar.
+                Editá el HTML de los avisos (agenda y comprobantes). Usá las variables para insertar datos reales al enviar.
               </p>
               <EmailTemplatesPanel />
             </>

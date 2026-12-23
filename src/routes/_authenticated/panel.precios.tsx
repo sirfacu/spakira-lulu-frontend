@@ -1,3 +1,4 @@
+import { pageTitle } from "@/lib/page-title";
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -68,12 +69,12 @@ export const Route = createFileRoute("/_authenticated/panel/precios")({
   beforeLoad: requirePathAccess("/panel/precios"),
   head: () => ({
     meta: [
-      { title: "Servicios | Spa Kira" },
+      { title: pageTitle("Servicios") },
       {
         name: "description",
         content: "Catálogo de servicios de grooming publicables en Spa Kira.",
       },
-      { property: "og:title", content: "Servicios | Spa Kira" },
+      { property: "og:title", content: pageTitle("Servicios") },
     ],
   }),
   component: Servicios,

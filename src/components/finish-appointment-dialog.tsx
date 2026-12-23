@@ -21,7 +21,7 @@ import {
 } from "@/lib/spa-queries";
 import { CouponApplyFields } from "@/components/coupon-apply-fields";
 import { MaterialEstimatePanel } from "@/components/material-estimate-panel";
-import { ApiError } from "@/lib/api";
+import { ApiError, uploadPaymentEvidence } from "@/lib/api";
 import { cop, time } from "@/lib/format";
 import { PaymentMethodFields } from "@/components/payment-method-fields";
 import { appointmentProductCatalog } from "@/lib/appointment-extras-catalog";
@@ -340,26 +340,31 @@ export function FinishAppointmentDialog({
         res.contribution_margin != null
           ? ` · margen ${cop(res.contribution_margin)} (insumos ${cop(res.materials_cost ?? 0)} + groomer ${cop(res.labor_cost ?? 0)})`
           : "";
-      const payBit = markPaid ? " · cobro validado" : " · pendiente de cobro";
-      if (res.email_queued) {
+      const payBit =
+        res.invoice_send_reason !== "pendiente_pago" ? " · cobro validado" : "";
+      if (res.invoice_send_reason === "pendiente_pago") {
         toast.success(
-          `Servicio cerrado${payBit} · factura ${res.invoice_number}. Quedó registrada en Ventas. El correo se envía en segundo plano.${marginBit}`,
+          `Servicio cerrado · pendiente de cobro · comprobante ${res.invoice_number} registrada en Ventas. El comprobante se enviará cuando registres el cobro.${marginBit}`,
+        );
+      } else if (res.email_queued) {
+        toast.success(
+          `Servicio cerrado${payBit} · comprobante ${res.invoice_number}. Quedó registrada en Ventas. El correo se envía en segundo plano.${marginBit}`,
         );
       } else if (emailed > 0) {
         toast.success(
-          `Servicio cerrado${payBit} · factura ${res.invoice_number} enviada a ${emailed} dueño(s) · registrada en Ventas${marginBit}`,
+          `Servicio cerrado${payBit} · comprobante ${res.invoice_number} enviada a ${emailed} dueño(s) · registrada en Ventas${marginBit}`,
         );
       } else if (!res.smtp_configured && targets > 0) {
         toast.warning(
-          `Servicio cerrado${payBit} · factura ${res.invoice_number} generada, pero SMTP no está configurado: el correo NO se envió. PDF en logs/invoices/`,
+          `Servicio cerrado${payBit} · comprobante ${res.invoice_number} generada, pero SMTP no está configurado: el correo NO se envió. PDF en logs/invoices/`,
         );
       } else if (targets > 0) {
         toast.warning(
-          `Servicio cerrado${payBit} · factura ${res.invoice_number} generada, pero Google rechazó el SMTP (App Password). PDF en logs/invoices/`,
+          `Servicio cerrado${payBit} · comprobante ${res.invoice_number} generada, pero Google rechazó el SMTP (App Password). PDF en logs/invoices/`,
         );
       } else {
         toast.success(
-          `Servicio cerrado${payBit} · factura ${res.invoice_number} (dueños sin email) · registrada en Ventas${marginBit}`,
+          `Servicio cerrado${payBit} · comprobante ${res.invoice_number} (dueños sin email) · registrada en Ventas${marginBit}`,
         );
       }
       setConfirmOpen(false);
@@ -413,7 +418,7 @@ export function FinishAppointmentDialog({
                     onChange={(e) => setIncludeService(e.target.checked)}
                   />
                   <span className="min-w-0 flex-1">
-                    Incluir servicio en la factura
+                    Incluir servicio en el comprobante
                     <span className="mt-0.5 block text-xs text-muted-foreground">
                       {appointment.services?.name ?? "Servicio prestado"}
                     </span>
@@ -523,7 +528,7 @@ export function FinishAppointmentDialog({
 
               {lines.length === 0 ? (
                 <p className="mt-3 rounded-2xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
-                  Sin productos en la factura. Buscá arriba para agregar.
+                  Sin productos en el comprobante. Buscá arriba para agregar.
                 </p>
               ) : (
                 <ul className="mt-3 space-y-2">
@@ -578,6 +583,9 @@ export function FinishAppointmentDialog({
             </div>
 
             <PaymentMethodFields
+              uploadEvidence={async (file) =>
+                (await uploadPaymentEvidence(appointment.id, file)).key
+              }
               methods={payMethods.data ?? []}
               methodCode={paymentMethod}
               onMethodChange={(code) => {
@@ -607,7 +615,8 @@ export function FinishAppointmentDialog({
             {needsEvidenceCheck ? (
               <p className="rounded-xl border border-border px-4 py-3 text-sm text-muted-foreground">
                 Queda por cobrar hasta validar el comprobante de {selectedPay?.label}. Después se
-                confirma desde la cita con «Marcar cobrado».
+                registra desde la cita con «Registrar cobro». El comprobante se enviará cuando registres
+                el cobro.
               </p>
             ) : isBold && boldChannel === "whatsapp" ? (
               <p className="rounded-xl border border-border px-4 py-3 text-sm text-muted-foreground">
@@ -622,15 +631,15 @@ export function FinishAppointmentDialog({
                   onChange={(e) => setMarkPaid(e.target.checked)}
                 />
                 <span>
-                  {isBold ? "El datáfono aprobó el pago" : "Pagado en mostrador"}
+                  {isBold ? "Confirmación de pago validada" : "Pagado en mostrador"}
                   <span className="mt-0.5 block text-xs text-muted-foreground">
                     {isBold
                       ? markPaid
                         ? "Queda pagado y registrado a tu nombre en la auditoría."
-                        : "Marcalo solo si viste el pago aprobado. Si no, queda por cobrar."
+                        : "Al activar la casilla confirmas que el datáfono aprobó la operación."
                       : markPaid
-                        ? "La factura queda como pagada; la mascota puede retirarse."
-                        : "Queda por cobrar; no digas que está pagado."}
+                        ? "El comprobante queda como pagado; la mascota puede retirarse."
+                        : "Queda por cobrar. El comprobante se enviará cuando registres el cobro."}
                   </span>
                 </span>
               </label>
@@ -702,12 +711,16 @@ export function FinishAppointmentDialog({
             <FileText className="h-7 w-7" />
           </div>
           <h3 className="mt-4 text-center font-display text-xl font-bold text-primary">
-            ¿Confirmás el cierre?
+            ¿Confirmas el cierre?
           </h3>
           <p className="mt-2 text-center text-sm text-muted-foreground">
-            Se marcará el servicio como finalizado, se registrará la factura{" "}
-            <span className="font-medium text-foreground">{cop(charge.amountDue)}</span> y se
-            enviará un PDF por correo a los dueños de {appointment.pets?.name ?? "la mascota"}.
+            Se marcará el servicio como finalizado y se registrará el comprobante{" "}
+            <span className="font-medium text-foreground">{cop(charge.amountDue)}</span>.{" "}
+            {isBold && boldChannel === "whatsapp"
+              ? "Si Bold no confirma el pago, el comprobante se enviará cuando registres el cobro."
+              : markPaid
+                ? `Se enviará a los dueños de ${appointment.pets?.name ?? "la mascota"}.`
+                : "El comprobante se enviará cuando registres el cobro."}
           </p>
           <ul className="mt-4 space-y-1.5 rounded-2xl bg-secondary/50 px-4 py-3 text-sm">
             {includeService ? (
@@ -792,9 +805,11 @@ export function FinishAppointmentDialog({
             >
               <Check className="mr-2 h-4 w-4" />
               {saving
-                ? "Enviando…"
-                : markPaid
-                  ? "Confirmar y enviar"
+                ? "Guardando…"
+                : isBold && boldChannel === "whatsapp"
+                  ? "Confirmar cierre"
+                  : markPaid
+                    ? "Confirmar y enviar"
                   : "Confirmar cierre (sin cobro)"}
             </Button>
           </div>

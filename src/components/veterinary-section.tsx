@@ -1,3 +1,4 @@
+import { loadErrorMessage } from "@/lib/load-error";
 import { useQuery } from "@tanstack/react-query";
 import { AppShell } from "@/components/app-shell";
 import { Empty } from "@/components/ui-kit";
@@ -30,7 +31,7 @@ export function VeterinarySection({ seccion }: { seccion: keyof typeof COPY }) {
   return (
     <AppShell title={copy.title}>
       {query.isError ? (
-        <Empty message="No tenés acceso a esta sección." />
+        <Empty message={loadErrorMessage(query.error)} />
       ) : (
         <Empty message={query.isPending ? "Cargando." : copy.empty} />
       )}

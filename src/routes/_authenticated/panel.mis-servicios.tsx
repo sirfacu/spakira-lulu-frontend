@@ -1,7 +1,7 @@
-import { createFileRoute, redirect, useRouteContext } from "@tanstack/react-router";
+import { redirectDenied } from "@/lib/route-access";
+import { createFileRoute, useRouteContext } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { OwnerTimeline } from "@/components/owner-timeline";
-import { homeForRole } from "@/lib/roles";
 import {
   canAccessOwnerTimeline,
   ownerTimelineModules,
@@ -12,7 +12,7 @@ import {
 export const Route = createFileRoute("/_authenticated/panel/mis-servicios")({
   beforeLoad: ({ context }) => {
     if (!canAccessOwnerTimeline(context.user) || !showOwnerTimelineNav(context.user)) {
-      throw redirect({ to: homeForRole(context.user?.role, context.user?.modules) });
+      redirectDenied(context.user);
     }
   },
   component: function MisServiciosPage() {

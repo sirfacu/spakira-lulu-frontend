@@ -315,7 +315,7 @@ export type StaffNavUser = {
 export type StaffPersona = "cliente" | "admin" | "spa" | "hotel" | "vet" | "multi";
 
 /** Mensaje único cuando una guía de ruta o una pantalla niega el acceso. */
-export const ACCESS_DENIED_MESSAGE = "No tenés acceso a esa sección.";
+export const ACCESS_DENIED_MESSAGE = "No pudimos abrir esa página. Revisa el enlace o usa el menú.";
 
 function hasVetCapability(user: StaffNavUser | null | undefined): boolean {
   return (user?.veterinary_capabilities ?? []).some((c) => c.startsWith("vet."));

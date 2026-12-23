@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { pageTitle } from "@/lib/page-title";
+import { useEffect, useRef, useState } from "react";
 import { createFileRoute, useRouteContext } from "@tanstack/react-router";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -26,6 +27,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { PaymentMethodFields } from "@/components/payment-method-fields";
+import { openSaleEvidence, uploadSaleEvidence } from "@/lib/api";
+import { EvidencePreview } from "@/components/evidence-preview";
+import { RegisterPaymentDialog } from "@/components/register-payment-dialog";
+import { canRegisterSalePayment } from "@/lib/register-payment";
 import { CouponApplyFields } from "@/components/coupon-apply-fields";
 import {
   salesQuery,
@@ -64,13 +69,13 @@ export const Route = createFileRoute("/_authenticated/panel/ventas")({
   beforeLoad: requirePathAccess("/panel/ventas"),
   head: () => ({
     meta: [
-      { title: "Ventas | Spa Kira" },
+      { title: pageTitle("Ventas") },
       {
         name: "description",
-        content: "Venta rápida de mostrador, historial y facturación.",
+        content: "Venta rápida de mostrador e historial de ventas.",
       },
-      { property: "og:title", content: "Ventas | Spa Kira" },
-      { property: "og:description", content: "Módulo de ventas y facturación del spa." },
+      { property: "og:title", content: pageTitle("Ventas") },
+      { property: "og:description", content: "Módulo de ventas del spa." },
     ],
   }),
   component: Ventas,
@@ -138,6 +143,11 @@ function Ventas() {
     enabled: Boolean(detailSaleId),
   });
   const saleDetail = saleDetailQ.data;
+  // Cobro de una venta de cita: el detalle se oculta mientras tanto (sin modales apilados).
+  const [payAppointmentId, setPayAppointmentId] = useState<string | null>(null);
+  const returnFocusRef = useRef(false);
+  const payButtonRef = useRef<HTMLButtonElement>(null);
+  const pdfButtonRef = useRef<HTMLButtonElement>(null);
 
   const loyalty = useQuery({
     queryKey: ["loyalty-customer", ownerId],
@@ -288,7 +298,7 @@ function Ventas() {
       title="Ventas"
       subtitle={
         canSeeAnalytics
-          ? "Venta rápida, historial y facturación"
+          ? "Venta rápida e historial"
           : "Registrar venta de mostrador (vitrina o servicio suelto)"
       }
     >
@@ -336,7 +346,7 @@ function Ventas() {
               Historial
             </TabsTrigger>
             <TabsTrigger value="facturacion" className="rounded-lg">
-              Facturación
+              Semana
             </TabsTrigger>
           </TabsList>
         ) : null}
@@ -375,18 +385,21 @@ function Ventas() {
                   ))}
                 </SelectContent>
               </Select>
-              <Select value={staffId} onValueChange={setStaffId} disabled={perms.isColaborador}>
-                <SelectTrigger className="h-12 rounded-xl">
-                  <SelectValue placeholder="Encargado" />
-                </SelectTrigger>
-                <SelectContent>
-                  {(staff.data ?? []).map((s) => (
-                    <SelectItem key={s.id} value={s.id}>
-                      {s.full_name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              {/* El colaborador vende a su nombre: el campo no se le muestra. */}
+              {perms.isColaborador ? null : (
+                <Select value={staffId} onValueChange={setStaffId}>
+                  <SelectTrigger className="h-12 rounded-xl" aria-label="Encargado">
+                    <SelectValue placeholder="Encargado" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(staff.data ?? []).map((s) => (
+                      <SelectItem key={s.id} value={s.id}>
+                        {s.full_name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
             </div>
 
             <div className="mt-4">
@@ -399,6 +412,7 @@ function Ventas() {
                 }}
                 evidenceUrl={evidenceUrl}
                 onEvidenceUrl={setEvidenceUrl}
+                uploadEvidence={async (file) => (await uploadSaleEvidence(file)).key}
                 baseTotal={netTotal}
                 vat={vatConfig}
                 disabled={business.isPending}
@@ -662,8 +676,35 @@ function Ventas() {
         ) : null}
       </Tabs>
 
-      <Dialog open={Boolean(detailSaleId)} onOpenChange={(o) => !o && setDetailSaleId(null)}>
-        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto rounded-3xl">
+      <RegisterPaymentDialog
+        appointmentId={payAppointmentId}
+        canShareWhatsApp={perms.isAdmin}
+        onRegistered={() => {
+          for (const key of ["sales", "sale", "appointments", "finance"]) {
+            void qc.invalidateQueries({ queryKey: [key] });
+          }
+        }}
+        onClose={() => {
+          returnFocusRef.current = true;
+          setPayAppointmentId(null);
+        }}
+      />
+
+      <Dialog
+        open={Boolean(detailSaleId) && !payAppointmentId}
+        onOpenChange={(o) => !o && setDetailSaleId(null)}
+      >
+        <DialogContent
+          className="max-h-[90vh] max-w-2xl overflow-y-auto rounded-3xl"
+          onOpenAutoFocus={(e) => {
+            if (!returnFocusRef.current) return;
+            returnFocusRef.current = false;
+            const target = payButtonRef.current ?? pdfButtonRef.current;
+            if (!target) return;
+            e.preventDefault();
+            target.focus();
+          }}
+        >
           <h2 className="font-display text-xl font-bold text-primary">Detalle de venta</h2>
           {saleDetailQ.isLoading ? (
             <p className="mt-3 text-sm text-muted-foreground">Cargando líneas…</p>
@@ -712,33 +753,9 @@ function Ventas() {
                     hint={salePaymentMeta(saleDetail).hint}
                   />
                 </div>
-                {(saleDetail.payment_commission ?? 0) > 0 ? (
-                  <p>
-                    <span className="text-muted-foreground">Tarifa del medio (costo) · </span>
-                    {cop(saleDetail.payment_commission ?? 0)}
-                  </p>
-                ) : null}
-                {(saleDetail.payment_client_surcharge ?? 0) > 0 ? (
-                  <p>
-                    <span className="text-muted-foreground">Cargo al cliente (canales) · </span>
-                    {cop(saleDetail.payment_client_surcharge ?? 0)}
-                  </p>
-                ) : null}
-                {Number(saleDetail.vat_amount ?? 0) > 0 ? (
-                  <p>
-                    <span className="text-muted-foreground">
-                      {vatRowLabel({
-                        rate: saleDetail.vat_rate == null ? null : Number(saleDetail.vat_rate),
-                        included: saleDetail.prices_include_vat === true,
-                      })}{" "}
-                      ·{" "}
-                    </span>
-                    <span className="tabular-nums">{cop(Number(saleDetail.vat_amount))}</span>
-                  </p>
-                ) : null}
                 {saleDetail.invoice_number ? (
                   <p>
-                    <span className="text-muted-foreground">Factura · </span>
+                    <span className="text-muted-foreground">Comprobante · </span>
                     {saleDetail.invoice_number}
                   </p>
                 ) : null}
@@ -765,12 +782,55 @@ function Ventas() {
                   ))}
                 </tbody>
               </table>
+              <dl className="space-y-1 text-right text-muted-foreground tabular-nums">
+                {Number(saleDetail.discount ?? 0) > 0 ? (
+                  <div>
+                    <dt className="inline">Descuento </dt>
+                    <dd className="inline">−{cop(Number(saleDetail.discount))}</dd>
+                  </div>
+                ) : null}
+                {Number(saleDetail.payment_client_surcharge ?? 0) > 0 ? (
+                  <div>
+                    <dt className="inline">Cargo al cliente (canales) </dt>
+                    <dd className="inline">{cop(Number(saleDetail.payment_client_surcharge))}</dd>
+                  </div>
+                ) : null}
+                {Number(saleDetail.vat_amount ?? 0) > 0 ? (
+                  <div>
+                    <dt className="inline">
+                      {vatRowLabel({
+                        rate: saleDetail.vat_rate == null ? null : Number(saleDetail.vat_rate),
+                        included: saleDetail.prices_include_vat === true,
+                      })}{" "}
+                    </dt>
+                    <dd className="inline">{cop(Number(saleDetail.vat_amount))}</dd>
+                  </div>
+                ) : null}
+              </dl>
               <p className="text-right text-base font-semibold text-accent">
                 Total {cop(saleDetail.total)}
               </p>
+              {saleDetail.payment_evidence_url ? (
+                <EvidencePreview
+                  key={saleDetail.id}
+                  label="Ver comprobante"
+                  load={() => openSaleEvidence(saleDetail.id, saleDetail.payment_evidence_url!)}
+                />
+              ) : null}
+              {canRegisterSalePayment(saleDetail) ? (
+                <Button
+                  ref={payButtonRef}
+                  type="button"
+                  className="rounded-xl"
+                  onClick={() => setPayAppointmentId(saleDetail.appointment_id ?? null)}
+                >
+                  Registrar cobro
+                </Button>
+              ) : null}
               {saleDetail.has_invoice ? (
                 <div className="flex flex-wrap gap-2">
                   <Button
+                    ref={pdfButtonRef}
                     type="button"
                     variant="outline"
                     className="rounded-xl"
@@ -798,8 +858,8 @@ function Ventas() {
               ) : (
                 <p className="text-xs text-muted-foreground">
                   {saleDetail.source === "cita"
-                    ? "Esta venta de cita no tiene factura PDF."
-                    : "La venta de mostrador no genera factura PDF; el detalle de ítems está arriba."}
+                    ? "Esta venta de cita no tiene comprobante PDF."
+                    : "La venta de mostrador no genera comprobante PDF; el detalle de ítems está arriba."}
                 </p>
               )}
             </div>

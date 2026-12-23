@@ -239,7 +239,7 @@ export function AppShell({
   // Una guía de ruta rebotó a esta persona: aviso único (mismo texto en todas las guías).
   useEffect(() => {
     const denied = consumeAccessDenied();
-    if (denied) toast.message(denied);
+    if (denied) toast.message(denied, { duration: 8000 });
   }, [pathname]);
 
   useEffect(() => {

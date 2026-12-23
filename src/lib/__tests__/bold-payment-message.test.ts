@@ -68,6 +68,6 @@ describe("boldWhatsAppPaymentMessage", () => {
       paymentSessionUrl: "https://pay.example/b/1",
     });
     expect(text).toContain("https://pay.example/b/1");
-    expect(text).toMatch(/clic aquí/i);
+    expect(text).toContain("haz clic aquí");
   });
 });

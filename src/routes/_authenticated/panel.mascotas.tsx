@@ -1,3 +1,4 @@
+import { pageTitle } from "@/lib/page-title";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, useNavigate, useRouteContext, useSearch } from "@tanstack/react-router";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -83,13 +84,13 @@ export const Route = createFileRoute("/_authenticated/panel/mascotas")({
   }),
   head: () => ({
     meta: [
-      { title: "Mascotas | Spa Kira" },
+      { title: pageTitle("Mascotas") },
       {
         name: "description",
         content:
           "Fichas de mascotas con raza, edad, peso, alergias, vacunas e historial de baños en Spa Kira.",
       },
-      { property: "og:title", content: "Mascotas | Spa Kira" },
+      { property: "og:title", content: pageTitle("Mascotas") },
       { property: "og:description", content: "Fichas completas de cada mascota del spa." },
     ],
   }),
@@ -304,7 +305,10 @@ function Mascotas() {
     (appts.data ?? [])
       .filter(
         (a) =>
-          a.pet_id === petId && new Date(a.starts_at) >= new Date() && a.status !== "cancelada",
+          a.pet_id === petId &&
+          new Date(a.starts_at) >= new Date() &&
+          a.status !== "cancelada" &&
+          a.status !== "finalizada",
       )
       .sort((a, b) => +new Date(a.starts_at) - +new Date(b.starts_at))[0]?.starts_at;
 
@@ -550,7 +554,7 @@ function Mascotas() {
                   >
                     {p.species}
                   </span>
-                  {perms.canManagePets ? (
+                  {perms.canManagePets && !p.has_history ? (
                     <button
                       type="button"
                       title="Eliminar mascota"
@@ -692,18 +696,20 @@ function Mascotas() {
                       >
                         <Pencil className="mr-2 h-4 w-4" /> Editar
                       </Button>
-                      <Button
-                        variant="destructive"
-                        size="icon"
-                        className="rounded-xl"
-                        title="Eliminar mascota"
-                        aria-label={`Eliminar ${selected.name}`}
-                        onClick={() => {
-                          setPendingDelete({ name: selected.name, id: selected.id });
-                        }}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
+                      {!selected.has_history ? (
+                        <Button
+                          variant="destructive"
+                          size="icon"
+                          className="rounded-xl"
+                          title="Eliminar mascota"
+                          aria-label={`Eliminar ${selected.name}`}
+                          onClick={() => {
+                            setPendingDelete({ name: selected.name, id: selected.id });
+                          }}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      ) : null}
                     </div>
                   ) : null}
                 </div>

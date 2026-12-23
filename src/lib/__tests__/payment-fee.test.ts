@@ -89,7 +89,7 @@ describe("paymentChargeBreakdown", () => {
 describe("paymentMethodSelectLabel", () => {
   it("muestra lo que paga el cliente, no la tarifa interna", () => {
     const label = paymentMethodSelectLabel({ ...bold, commission_fixed: 900, client_charge_value: 7 });
-    expect(label).toBe("Bold · +7% al cliente");
+    expect(label).toBe("Bold");
     expect(label).not.toMatch(/900/);
   });
 

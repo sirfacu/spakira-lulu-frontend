@@ -1,3 +1,4 @@
+import { pageTitle } from "@/lib/page-title";
 import { createFileRoute } from "@tanstack/react-router";
 import { VetCarnet } from "@/components/vet-carnet";
 import { requirePathAccess } from "@/lib/route-access";
@@ -6,7 +7,7 @@ import { requirePathAccess } from "@/lib/route-access";
 // /panel/mascotas/carnet/:petId y hereda el acceso de la pestaña Mascotas.
 export const Route = createFileRoute("/_authenticated/panel/mascotas_/carnet/$petId")({
   beforeLoad: requirePathAccess("/panel/mascotas"),
-  head: () => ({ meta: [{ title: "Carné de vacunas | Spa Kira" }] }),
+  head: () => ({ meta: [{ title: pageTitle("Carné de vacunas") }] }),
   component: function CarnetPage() {
     const { petId } = Route.useParams();
     return <VetCarnet petId={petId} />;

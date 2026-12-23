@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
 import { resolveMediaUrl } from "@/lib/api";
+import { setPageBrand } from "@/lib/page-title";
 import { getPublicBusinessSettings } from "@/lib/spa-queries";
 import {
   THEME_PREVIEW_EVENT,
@@ -39,6 +41,7 @@ function setDocumentFavicon(href: string) {
 /** Aplica preview o theme_id guardado a <html data-theme> + favicon/title del tenant. */
 export function BrandThemeApplier() {
   const [previewTick, setPreviewTick] = useState(0);
+  const router = useRouter();
   const q = useQuery({
     queryKey: ["business-settings-public"],
     queryFn: getPublicBusinessSettings,
@@ -57,15 +60,11 @@ export function BrandThemeApplier() {
   }, [q.data?.theme_id, previewTick]);
 
   useEffect(() => {
-    const trade = q.data?.trade_name?.trim();
-    if (trade && typeof document !== "undefined") {
-      if (!document.title || document.title.includes("Spa Kira")) {
-        document.title = trade;
-      }
-    }
+    // Recalcula los head() de las rutas cuando llega o cambia el nombre.
+    if (q.data && setPageBrand(q.data.trade_name, q.data.descriptor)) void router.invalidate();
     const fav = faviconCandidates(q.data?.logo_url)[0];
     if (fav) setDocumentFavicon(fav);
-  }, [q.data?.trade_name, q.data?.logo_url]);
+  }, [q.data, router]);
 
   useEffect(() => {
     if (typeof document === "undefined") return;

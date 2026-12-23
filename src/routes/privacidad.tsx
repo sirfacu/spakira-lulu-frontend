@@ -80,7 +80,7 @@ function PrivacidadPage() {
       <h2>4. Finalidades</h2>
       <p>
         Tratamos los datos para: crear y administrar tu cuenta; agendar y prestar
-        servicios; facturación y comunicaciones operativas; cumplimiento legal;
+        servicios; cobros, comprobantes y comunicaciones operativas; cumplimiento legal;
         seguridad de la plataforma; y, con tu autorización, comunicaciones comerciales.
       </p>
       <h2>5. Autorización y bases</h2>

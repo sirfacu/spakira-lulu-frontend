@@ -1,3 +1,4 @@
+import { loadErrorMessage } from "@/lib/load-error";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouteContext } from "@tanstack/react-router";
@@ -86,7 +87,7 @@ export function VeterinaryConsults() {
   return (
     <AppShell title="Consultas">
       {query.isError ? (
-        <Empty message="No tenés acceso a esta sección." />
+        <Empty message={loadErrorMessage(query.error)} />
       ) : query.isPending ? (
         <Empty message="Cargando." />
       ) : openId ? (

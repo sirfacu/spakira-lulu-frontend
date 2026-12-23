@@ -473,3 +473,69 @@ export async function uploadBrandingPhoto(file: File): Promise<{ url: string; ke
   const data = (await res.json()) as { url: string; key: string };
   return { ...data, url: resolveMediaUrl(data.url) || data.url };
 }
+
+/** Comprobantes de pago: almacenamiento privado, nunca URL pública. */
+async function postPaymentEvidence(path: string, file: File) {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  const token = getToken();
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  const body = new FormData();
+  body.append("file", file);
+  const res = await fetch(`${getApiBase()}${path}`, {
+    method: "POST",
+    headers,
+    body,
+    credentials: "include",
+  });
+  if (!res.ok) {
+    const j = (await res.json().catch(() => null)) as { detail?: unknown } | null;
+    throw new ApiError(
+      res.status,
+      typeof j?.detail === "string" ? j.detail : "No se pudo subir el comprobante",
+    );
+  }
+  return (await res.json()) as { key: string; uri: string; content_type: string };
+}
+
+export type EvidenceView = { url: string; isPdf: boolean };
+
+/** Devuelve el archivo para mostrarlo en la misma ventana (quien lo usa libera la URL). */
+async function openPrivateEvidence(path: string): Promise<EvidenceView> {
+  const headers: Record<string, string> = {};
+  const token = getToken();
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  const res = await fetch(`${getApiBase()}${path}`, { headers, credentials: "include" });
+  if (!res.ok) throw new ApiError(res.status, "No se pudo abrir el comprobante");
+  const blob = await res.blob();
+  return { url: URL.createObjectURL(blob), isPdf: blob.type === "application/pdf" };
+}
+
+const appointmentEvidencePath = (id: string) =>
+  `/appointments/${encodeURIComponent(id)}/payment-evidence`;
+
+export async function uploadPaymentEvidence(appointmentId: string, file: File) {
+  return postPaymentEvidence(appointmentEvidencePath(appointmentId), file);
+}
+
+export async function openPaymentEvidence(appointmentId: string) {
+  return openPrivateEvidence(appointmentEvidencePath(appointmentId));
+}
+
+/** Venta sin cita (mostrador): se sube antes de crear la venta. */
+export async function uploadSaleEvidence(file: File) {
+  return postPaymentEvidence("/sales/payment-evidence", file);
+}
+
+/** Valores antiguos (URL pública) se abren directo; las claves privadas, con sesión. */
+export async function openSaleEvidence(
+  saleId: string,
+  stored: string,
+): Promise<EvidenceView | null> {
+  const value = stored.trim();
+  // http(s) o ruta relativa del sitio; nunca otros esquemas (javascript:, data:).
+  if (/^(https?:\/\/|\/(?!\/))/i.test(value)) {
+    window.open(resolveMediaUrl(value), "_blank", "noopener,noreferrer");
+    return null;
+  }
+  return openPrivateEvidence(`/sales/${encodeURIComponent(saleId)}/payment-evidence`);
+}

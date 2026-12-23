@@ -1,3 +1,4 @@
+import { pageTitle } from "@/lib/page-title";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, useNavigate, useRouteContext, useSearch } from "@tanstack/react-router";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
@@ -48,7 +49,6 @@ import {
   deleteAppointmentExtra,
   notifyAppointmentUpdate,
   markAppointmentReady,
-  markAppointmentPaid,
   getMyStaff,
   listAppointmentReschedules,
   reviewAppointmentReschedule,
@@ -98,6 +98,7 @@ import {
   agendaCreateKind,
   agendaSearchPreserveModulo,
 } from "@/lib/agenda-create-kind";
+import { RegisterPaymentDialog } from "@/components/register-payment-dialog";
 import { FinishAppointmentDialog } from "@/components/finish-appointment-dialog";
 import { MaterialEstimatePanel } from "@/components/material-estimate-panel";
 import { CommercialAddonRequest } from "@/components/commercial-addon-request";
@@ -191,12 +192,12 @@ export const Route = createFileRoute("/_authenticated/panel/agenda")({
   }),
   head: () => ({
     meta: [
-      { title: "Agenda | Spa Kira" },
+      { title: pageTitle("Agenda") },
       {
         name: "description",
         content: "Calendario semanal de citas de grooming con filtros por mascota, dueño y estado.",
       },
-      { property: "og:title", content: "Agenda | Spa Kira" },
+      { property: "og:title", content: pageTitle("Agenda") },
       { property: "og:description", content: "Calendario semanal de citas del spa canino." },
     ],
   }),
@@ -434,6 +435,14 @@ function StaffAgenda() {
     nextStatus: string;
   } | null>(null);
   const [selected, setSelected] = useState<Appointment | null>(null);
+  // Cobro: la ficha se cierra mientras tanto (sin modales apilados) y vuelve al terminar.
+  const [payAppt, setPayAppt] = useState<Appointment | null>(null);
+  const paidAtRef = useRef<string | null>(null);
+  const returnFocusRef = useRef(false);
+  // Cobro abierto desde la tarjeta: al cerrar se vuelve a la agenda, sin abrir la cita.
+  const payFromCardRef = useRef(false);
+  const payButtonRef = useRef<HTMLButtonElement>(null);
+  const invoiceButtonRef = useRef<HTMLButtonElement>(null);
   const stockLocationId =
     selected?.location_id ||
     pricePrompt?.appointment.location_id ||
@@ -975,16 +984,6 @@ function StaffAgenda() {
       void qc.invalidateQueries({ queryKey: ["appointments"] });
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "No se pudo marcar listo"),
-  });
-
-  const markPaidMut = useMutation({
-    mutationFn: (id: string) => markAppointmentPaid(id),
-    onSuccess: () => {
-      toast.success("Cobro validado · entra al resultado operativo");
-      void qc.invalidateQueries({ queryKey: ["appointments"] });
-      void qc.invalidateQueries({ queryKey: ["finance"] });
-    },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "No se pudo marcar cobrado"),
   });
 
   const create = useMutation({
@@ -1547,16 +1546,6 @@ function StaffAgenda() {
                                 Listo para recoger
                               </p>
                             ) : null}
-                            {st === "finalizada" ? (
-                              <p
-                                className={cn(
-                                  "mt-1 text-[10px] font-medium",
-                                  a.paid_at ? "text-mint-foreground" : "text-gold-foreground",
-                                )}
-                              >
-                                {meta.label}
-                              </p>
-                            ) : null}
                           </div>
                         </div>
                         {prog ? (
@@ -1581,7 +1570,7 @@ function StaffAgenda() {
                           </div>
                         ) : null}
                       </button>
-                      {perms.canChangeAppointmentStatus ? (
+                      {perms.canChangeAppointmentStatus && st !== "finalizada" ? (
                       <div
                         className="mt-2.5"
                         onClick={(e) => e.stopPropagation()}
@@ -1632,6 +1621,33 @@ function StaffAgenda() {
                           </SelectContent>
                         </Select>
                       </div>
+                      ) : st === "finalizada" && !a.paid_at && perms.canFinishAppointments ? (
+                        <div className="mt-2.5">
+                          <Select
+                            value="por_cobrar"
+                            onValueChange={(v) => {
+                              if (v !== "cobrar") return;
+                              paidAtRef.current = null;
+                              payFromCardRef.current = true;
+                              setPayAppt(a);
+                            }}
+                          >
+                            <SelectTrigger
+                              className={cn("h-auto min-h-9 rounded-xl text-left text-xs", meta.className)}
+                              aria-label={`Estado de cobro de ${a.pets?.name ?? "la cita"}`}
+                            >
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="por_cobrar" className="text-xs">
+                                Por cobrar
+                              </SelectItem>
+                              <SelectItem value="cobrar" className="text-xs">
+                                Registrar cobro
+                              </SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
                       ) : (
                         <div className="mt-2.5">
                           <StatusPill label={meta.label} className={meta.className} hint={meta.hint} />
@@ -1981,6 +1997,27 @@ function StaffAgenda() {
         }}
       />
 
+      <RegisterPaymentDialog
+        appointmentId={payAppt?.id ?? null}
+        canShareWhatsApp={perms.canSeeWhatsAppLinks}
+        onRegistered={(paidAt) => {
+          paidAtRef.current = paidAt;
+          for (const key of ["appointments", "finance", "sales", "sale"]) {
+            void qc.invalidateQueries({ queryKey: [key] });
+          }
+        }}
+        onClose={() => {
+          if (!payAppt) return;
+          if (payFromCardRef.current) {
+            setPayAppt(null);
+            return;
+          }
+          returnFocusRef.current = true;
+          openManage({ ...payAppt, paid_at: paidAtRef.current ?? payAppt.paid_at ?? null });
+          setPayAppt(null);
+        }}
+      />
+
       <ConfirmServicePriceDialog
         open={!!pricePrompt}
         petName={pricePrompt?.appointment.pets?.name}
@@ -2006,7 +2043,17 @@ function StaffAgenda() {
       />
 
       <Dialog open={!!selected} onOpenChange={(o) => !o && setSelected(null)}>
-        <DialogContent className="flex max-h-[92vh] w-[calc(100vw-1.5rem)] max-w-3xl flex-col overflow-hidden rounded-3xl p-0">
+        <DialogContent
+          className="flex max-h-[92vh] w-[calc(100vw-1.5rem)] max-w-3xl flex-col overflow-hidden rounded-3xl p-0"
+          onOpenAutoFocus={(e) => {
+            if (!returnFocusRef.current) return;
+            returnFocusRef.current = false;
+            const target = payButtonRef.current ?? invoiceButtonRef.current;
+            if (!target) return;
+            e.preventDefault();
+            target.focus();
+          }}
+        >
           {selected ? (
             <div className="flex min-h-0 flex-1 flex-col">
               <div className="shrink-0 bg-gradient-to-br from-primary/12 via-blush/40 to-background px-6 pb-4 pt-6 pr-12">
@@ -2203,7 +2250,7 @@ function StaffAgenda() {
                       <SelectContent>
                         {editableAppointmentStatuses(user?.role, selected.status).map((s) => (
                             <SelectItem key={s} value={s}>
-                              {statusMeta(s).label}
+                              {appointmentStatusMeta(s, selected.paid_at).label}
                             </SelectItem>
                         ))}
                       </SelectContent>
@@ -2736,15 +2783,21 @@ function StaffAgenda() {
                         <>
                           {perms.canFinishAppointments && !selected.paid_at ? (
                             <Button
+                              ref={payButtonRef}
                               type="button"
                               className="rounded-xl"
-                              disabled={markPaidMut.isPending}
-                              onClick={() => markPaidMut.mutate(selected.id)}
+                              onClick={() => {
+                                paidAtRef.current = null;
+                                payFromCardRef.current = false;
+                                setPayAppt(selected);
+                                setSelected(null);
+                              }}
                             >
-                              {markPaidMut.isPending ? "Validando…" : "Marcar cobrado"}
+                              Registrar cobro
                             </Button>
                           ) : null}
                           <Button
+                            ref={invoiceButtonRef}
                             type="button"
                             variant="outline"
                             className="rounded-xl"

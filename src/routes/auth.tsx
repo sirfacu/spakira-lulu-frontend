@@ -1,3 +1,4 @@
+import { pageTitle } from "@/lib/page-title";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -49,13 +50,13 @@ export const Route = createFileRoute("/auth")({
   },
   head: () => ({
     meta: [
-      { title: "Ingresar al panel | Spa Kira" },
+      { title: pageTitle("Ingresar al panel") },
       {
         name: "description",
         content:
           "Acceso al panel administrativo de Spa Kira: agenda, mascotas, propietarios, inventario y ventas.",
       },
-      { property: "og:title", content: "Ingresar al panel | Spa Kira" },
+      { property: "og:title", content: pageTitle("Ingresar al panel") },
       {
         property: "og:description",
         content: "Acceso del personal al sistema de gestión de Spa Kira.",

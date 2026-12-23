@@ -1,3 +1,4 @@
+import { pageTitle } from "@/lib/page-title";
 import { useEffect, useRef } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
@@ -9,7 +10,7 @@ export const Route = createFileRoute("/_authenticated/panel/ayuda")({
   beforeLoad: requirePathAccess(AYUDA_PATH),
   head: () => ({
     meta: [
-      { title: "Ayuda | Spa Kira" },
+      { title: pageTitle("Ayuda") },
       {
         name: "description",
         content: "Guías operativas del panel: hotel, rutas, tarifas y portal del dueño.",

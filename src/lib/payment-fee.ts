@@ -91,10 +91,7 @@ export function formatClientChargeLabel(method: PaymentMethod): string {
   return method.client_charge_kind === "fixed" ? `+${cop(value)}` : `+${value}%`;
 }
 
-/** La tarifa del medio es costo interno: el selector solo muestra lo que paga el cliente. */
+/** El selector muestra solo el nombre del medio; el cargo se ve en el total a cobrar. */
 export function paymentMethodSelectLabel(method: PaymentMethod): string {
-  const clientCharge = formatClientChargeLabel(method);
-  const evidence = method.require_evidence ? " · con evidencia" : "";
-  const feeBit = clientCharge ? ` · ${clientCharge} al cliente` : "";
-  return `${method.label}${feeBit}${evidence}`;
+  return method.label;
 }

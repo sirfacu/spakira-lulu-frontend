@@ -2,6 +2,7 @@ import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import { api, ApiError, getApiBase, getToken } from "@/lib/api";
 import type { IdentityStyles } from "@/lib/identity-styles";
 import type { HomeHero } from "@/lib/home-hero";
+import type { MarkPaidInput, MarkPaidResult, PaymentPreview } from "@/lib/register-payment";
 
 export type Owner = {
   id: string;
@@ -59,6 +60,7 @@ export type Pet = {
   sort_order?: number;
   owners?: Owner | null;
   owners_list?: PetOwnerLink[];
+  has_history?: boolean;
 };
 
 export type Breed = {
@@ -95,6 +97,7 @@ export type PetHistoryItem = {
   quantity?: number;
   unit_price?: number;
   invoice_number?: string | null;
+  paid_at?: string | null;
 };
 
 export type Staff = {
@@ -351,7 +354,7 @@ export type Sale = {
   appointment_id?: string | null;
   invoice_id?: string | null;
   invoice_number?: string | null;
-  /** Factura vinculada (cita); null en muchas ventas hotel/mostrador. */
+  /** Comprobante vinculado (cita); null en muchas ventas hotel/mostrador. */
   payment_status?: string | null;
   appointment_paid_at?: string | null;
   pet_name?: string | null;
@@ -359,6 +362,7 @@ export type Sale = {
   payment_method_label?: string | null;
   payment_evidence_url?: string | null;
   payment_commission?: number;
+  discount?: number | string | null;
   payment_client_surcharge?: number;
   /** IVA congelado en la venta; 0 si se cobró sin IVA. */
   vat_amount?: number | string | null;
@@ -1191,6 +1195,14 @@ export type BusinessSettings = {
   /** Tarifa de IVA en % (ej. 19); aplica solo si vat_responsible. */
   vat_rate?: number | null;
   prices_include_vat?: boolean;
+  /** Solo admin: preparación FE. No sale a cliente ni colaborador. */
+  dian_fe_prep?: boolean;
+  dian_resolution_number?: string | null;
+  dian_prefix?: string | null;
+  dian_range_from?: number | null;
+  dian_range_to?: number | null;
+  dian_valid_from?: string | null;
+  dian_valid_to?: string | null;
   updated_at?: string | null;
 };
 
@@ -1657,7 +1669,7 @@ export async function fetchAuthPdf(path: string): Promise<{ blob: Blob; filename
   const blob = await res.blob();
   const header = res.headers.get("content-disposition") || "";
   const match = header.match(/filename\*?=(?:UTF-8''|")?([^";]+)/i);
-  const filename = match ? decodeURIComponent(match[1].replace(/"/g, "")) : "factura.pdf";
+  const filename = match ? decodeURIComponent(match[1].replace(/"/g, "")) : "comprobante.pdf";
   return { blob, filename };
 }
 
@@ -1805,20 +1817,14 @@ export async function markAppointmentReady(appointmentId: string) {
   );
 }
 
-export async function markAppointmentPaid(
-  appointmentId: string,
-  input?: { payment_method?: string; payment_evidence_url?: string | null },
-) {
-  return api<{
-    ok: boolean;
-    id?: string;
-    ready_at?: string | null;
-    paid_at?: string | null;
-    status?: string;
-    already_paid?: boolean;
-  }>(`/appointments/${appointmentId}/mark-paid`, {
+export async function getPaymentPreview(appointmentId: string) {
+  return api<PaymentPreview>(`/appointments/${appointmentId}/payment-preview`);
+}
+
+export async function markAppointmentPaid(appointmentId: string, input: MarkPaidInput) {
+  return api<MarkPaidResult>(`/appointments/${appointmentId}/mark-paid`, {
     method: "POST",
-    body: JSON.stringify(input ?? {}),
+    body: input,
   });
 }
 
@@ -1859,6 +1865,7 @@ export async function completeAppointment(
     owners: { id?: string; full_name?: string; email?: string | null }[];
     smtp_configured?: boolean;
     email_queued?: boolean;
+    invoice_send_reason?: string | null;
     invoice_pdf?: string;
   }>(`/appointments/${id}/complete`, { method: "POST", body: input });
 }

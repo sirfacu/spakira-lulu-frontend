@@ -1,3 +1,4 @@
+import { pageTitle } from "@/lib/page-title";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, useNavigate, useRouteContext, useSearch } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -90,12 +91,12 @@ export const Route = createFileRoute("/_authenticated/panel/inventario")({
   }),
   head: () => ({
     meta: [
-      { title: "Inventario | Spa Kira" },
+      { title: pageTitle("Inventario") },
       {
         name: "description",
         content: "Control de productos del spa: stock, mínimos, costos, precios y vencimientos.",
       },
-      { property: "og:title", content: "Inventario | Spa Kira" },
+      { property: "og:title", content: pageTitle("Inventario") },
       { property: "og:description", content: "Control de stock y valor del inventario." },
     ],
   }),

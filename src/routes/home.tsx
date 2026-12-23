@@ -1,3 +1,4 @@
+import { homeTitle } from "@/lib/page-title";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Fragment, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -44,13 +45,13 @@ const TIKTOK_URL = "https://www.tiktok.com/@spa.kira.luxury.pe";
 export const Route = createFileRoute("/home")({
   head: () => ({
     meta: [
-      { title: "Spa Kira | Grooming canino y felino de lujo" },
+      { title: homeTitle() },
       {
         name: "description",
         content:
           "Baño, corte, deslanado y spa completo para perros y gatos en Bogotá. Consulta precios y agenda con Spa Kira.",
       },
-      { property: "og:title", content: "Spa Kira | Grooming canino y felino de lujo" },
+      { property: "og:title", content: homeTitle() },
       {
         property: "og:description",
         content: "Baño, corte, deslanado y spa completo para perros y gatos. Precios y agenda.",

@@ -38,12 +38,45 @@ export function normalizeTaxId(raw: string): string | null {
   return TAX_ID_RE.test(s) ? s : null;
 }
 
-export type IssuerErrors = Partial<Record<"legalName" | "taxId" | "instagram" | "vatRate", string>>;
+export type IssuerErrors = Partial<
+  Record<
+    | "legalName"
+    | "taxId"
+    | "instagram"
+    | "vatRate"
+    | "dianResolution"
+    | "dianPrefix"
+    | "dianRangeFrom"
+    | "dianRangeTo"
+    | "dianValidFrom"
+    | "dianValidTo",
+    string
+  >
+>;
+
+const DIAN_RESOLUTION_RE = /^[A-Za-z0-9][A-Za-z0-9. /-]{0,39}$/;
+const DIAN_PREFIX_RE = /^[A-Za-z0-9][A-Za-z0-9-]{0,9}$/;
+const DIAN_RANGE_MAX = 2_000_000_000;
+
+export function parseDianRangeBound(raw: string): number | null {
+  const s = raw.trim();
+  if (!/^[0-9]+$/.test(s)) return null;
+  const n = Number(s);
+  if (!Number.isInteger(n) || n < 1 || n > DIAN_RANGE_MAX) return null;
+  return n;
+}
+
+export function instagramError(raw: string): string | undefined {
+  if (normalizeInstagram(raw) === null) {
+    return "Usá solo el usuario: letras, números, punto o guion bajo.";
+  }
+  return undefined;
+}
 
 export function validateIssuer(input: {
   legalName: string;
   taxId: string;
-  instagram: string;
+  instagram?: string;
   vat?: VatChoice;
   vatRate?: string;
 }): IssuerErrors {
@@ -54,11 +87,46 @@ export function validateIssuer(input: {
   if (normalizeTaxId(input.taxId) === null) {
     errors.taxId = "Solo números, puntos, espacios y guion (ej. 900.123.456-7).";
   }
-  if (normalizeInstagram(input.instagram) === null) {
-    errors.instagram = "Usá solo el usuario: letras, números, punto o guion bajo.";
+  if (input.instagram !== undefined) {
+    const ig = instagramError(input.instagram);
+    if (ig) errors.instagram = ig;
   }
   if (input.vat === "yes" && parseVatRate(input.vatRate ?? "") === null) {
     errors.vatRate = "Tarifa mayor que 0 y hasta 100, con hasta 2 decimales (ej. 19).";
+  }
+  return errors;
+}
+
+export function validateDianPrep(input: {
+  enabled: boolean;
+  resolution: string;
+  prefix: string;
+  rangeFrom: string;
+  rangeTo: string;
+  validFrom: string;
+  validTo: string;
+}): IssuerErrors {
+  const errors: IssuerErrors = {};
+  if (!input.enabled) return errors;
+  const resolution = input.resolution.trim().split(/\s+/).filter(Boolean).join(" ");
+  if (!resolution) errors.dianResolution = "Completá el número de resolución.";
+  else if (CONTROL_RE.test(resolution) || !DIAN_RESOLUTION_RE.test(resolution)) {
+    errors.dianResolution = "Letras, números, punto, espacio, barra o guion. Máximo 40.";
+  }
+  const prefix = input.prefix.trim();
+  if (!prefix) errors.dianPrefix = "Completá el prefijo.";
+  else if (CONTROL_RE.test(prefix) || !DIAN_PREFIX_RE.test(prefix)) {
+    errors.dianPrefix = "Letras, números o guion. Máximo 10.";
+  }
+  const from = parseDianRangeBound(input.rangeFrom);
+  const to = parseDianRangeBound(input.rangeTo);
+  if (from === null) errors.dianRangeFrom = "El rango desde tiene que ser un número entero.";
+  if (to === null || (from !== null && to < from)) {
+    errors.dianRangeTo = "El rango hasta tiene que ser un entero mayor o igual al desde.";
+  }
+  if (!input.validFrom) errors.dianValidFrom = "Completá la vigencia desde.";
+  if (!input.validTo || (input.validFrom && input.validTo < input.validFrom)) {
+    errors.dianValidTo = "La vigencia hasta tiene que ser igual o posterior a la de inicio.";
   }
   return errors;
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Camera, ImagePlus, MessageCircle, QrCode, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,7 @@ import {
   type PaymentCharge,
 } from "@/lib/payment-fee";
 import { createBoldPaymentLink, fetchBoldPaymentLink, type PaymentMethod } from "@/lib/spa-queries";
+import { recallBoldLink, rememberBoldLink } from "@/lib/register-payment";
 import { buildWhatsAppLink } from "@/lib/whatsapp-link";
 import type { VatConfig } from "@/lib/vat";
 
@@ -44,17 +45,19 @@ function boldLinkIdFromUrl(url: string | null | undefined): string | null {
 }
 
 export type BoldCheckoutContext = {
-  petName?: string | null;
-  serviceName?: string | null;
-  ownerName?: string | null;
-  ownerPhone?: string | null;
-  ownerWhatsapp?: string | null;
-  ownerPiiMasked?: boolean | null;
-  tradeName?: string | null;
+  petName?: string | null | undefined;
+  serviceName?: string | null | undefined;
+  ownerName?: string | null | undefined;
+  ownerPhone?: string | null | undefined;
+  ownerWhatsapp?: string | null | undefined;
+  ownerPiiMasked?: boolean | null | undefined;
+  tradeName?: string | null | undefined;
   /** URL de sesión Bold cuando exista la pasarela; opcional hoy. */
-  paymentSessionUrl?: string | null;
-  appointmentId?: string | null;
-  saleId?: string | null;
+  paymentSessionUrl?: string | null | undefined;
+  /** Id del link vigente (LNK_…), si la URL no lo trae. */
+  paymentLinkId?: string | null | undefined;
+  appointmentId?: string | null | undefined;
+  saleId?: string | null | undefined;
 };
 
 type Props = {
@@ -73,7 +76,13 @@ type Props = {
   boldChannel?: BoldChannel;
   onBoldChannelChange?: (channel: BoldChannel) => void;
   /** Cuando poll/webhook confirma PAID — p.ej. marcar checkbox pagado. */
-  onBoldPaid?: () => void;
+  onBoldPaid?: (status: { process_result?: string | null }) => void;
+  /** `cobro`: registrar el pago de una cita ya cerrada. */
+  purpose?: "cierre" | "cobro";
+  /** Sin recuadro de tarifa (no mostrar el costo interno del medio). */
+  hideChargeInfo?: boolean;
+  /** Subida privada: devuelve la clave del archivo (no una URL pública). */
+  uploadEvidence?: (file: File) => Promise<string>;
 };
 
 export function PaymentMethodFields({
@@ -89,7 +98,15 @@ export function PaymentMethodFields({
   boldChannel: boldChannelProp,
   onBoldChannelChange,
   onBoldPaid,
+  purpose = "cierre",
+  hideChargeInfo,
+  uploadEvidence,
 }: Props) {
+  const selectId = useId();
+  const isCobro = purpose === "cobro";
+  const [localPreview, setLocalPreview] = useState<{ url: string | null; name: string } | null>(
+    null,
+  );
   const fileRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
@@ -130,8 +147,21 @@ export function PaymentMethodFields({
     return () => window.clearTimeout(t);
   }, [cooldown]);
 
-  const sessionUrl = liveSessionUrl || boldContext?.paymentSessionUrl || null;
-  const liveLinkId = boldLinkIdFromUrl(sessionUrl);
+  const appointmentId = boldContext?.appointmentId || null;
+  const remembered =
+    appointmentId && amountDue != null ? recallBoldLink(appointmentId, amountDue) : null;
+  const sessionUrl =
+    liveSessionUrl || boldContext?.paymentSessionUrl || remembered?.url || null;
+  const liveLinkId =
+    boldLinkIdFromUrl(sessionUrl) ||
+    (liveSessionUrl ? null : boldContext?.paymentLinkId || remembered?.payment_link || null);
+
+  useEffect(
+    () => () => {
+      if (localPreview?.url) URL.revokeObjectURL(localPreview.url);
+    },
+    [localPreview],
+  );
 
   const checkBoldPayment = async () => {
     const lid = liveLinkId;
@@ -143,7 +173,7 @@ export function PaymentMethodFields({
       setLinkStatus(st.status);
       if (st.paid) {
         setLinkPaid(true);
-        onBoldPaid?.();
+        onBoldPaid?.(st);
       } else {
         setLinkPaid(false);
         setCooldown(15);
@@ -159,12 +189,25 @@ export function PaymentMethodFields({
 
   const onPick = async (file: File | undefined) => {
     if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("El archivo supera 5 MB. Elige uno más liviano.");
+      return;
+    }
     setUploading(true);
     try {
-      const up = await uploadPhoto(file);
-      onEvidenceUrl(up.url);
+      if (uploadEvidence) {
+        const key = await uploadEvidence(file);
+        setLocalPreview({
+          url: file.type.startsWith("image/") ? URL.createObjectURL(file) : null,
+          name: file.name,
+        });
+        onEvidenceUrl(key);
+      } else {
+        const up = await uploadPhoto(file);
+        onEvidenceUrl(up.url);
+      }
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "No se pudo subir la evidencia");
+      toast.error(e instanceof Error ? e.message : "No se pudo subir el comprobante");
     } finally {
       setUploading(false);
       if (fileRef.current) fileRef.current.value = "";
@@ -175,7 +218,7 @@ export function PaymentMethodFields({
   const openBoldWhatsApp = async () => {
     if (!selected || !charge || !boldContext) return;
     if (boldContext.ownerPiiMasked) {
-      toast.error("El WhatsApp del dueño está oculto para este rol. Pedile a un admin.");
+      toast.error("El WhatsApp del dueño está oculto para este rol. Pide ayuda a un administrador.");
       return;
     }
     setLinkBusy(true);
@@ -194,13 +237,14 @@ export function PaymentMethodFields({
           appointment_id: boldContext.appointmentId || undefined,
           sale_id: boldContext.saleId || undefined,
         });
+        if (boldContext.appointmentId) {
+          rememberBoldLink(boldContext.appointmentId, charge.amountDue, link);
+        }
         payUrl = link.url;
         setLiveSessionUrl(link.url);
       }
     } catch (e) {
-      toast.error(
-        e instanceof Error ? e.message : "No se pudo crear el link Bold. Revisá la llave sandbox.",
-      );
+      toast.error("No se pudo crear el link de Bold. Intenta de nuevo en unos minutos.");
       setLinkBusy(false);
       return;
     } finally {
@@ -228,10 +272,10 @@ export function PaymentMethodFields({
   return (
     <div className="space-y-3">
       <div className="space-y-2">
-        <Label>Medio de pago</Label>
+        <Label htmlFor={selectId}>Medio de pago</Label>
         <Select value={methodCode || undefined} onValueChange={onMethodChange} disabled={disabled}>
-          <SelectTrigger className="h-11 rounded-xl">
-            <SelectValue placeholder="Elegí cómo pagó" />
+          <SelectTrigger id={selectId} className="h-11 rounded-xl">
+            <SelectValue placeholder="Elige cómo pagó" />
           </SelectTrigger>
           <SelectContent>
             {methods.map((m) => (
@@ -243,7 +287,8 @@ export function PaymentMethodFields({
         </Select>
       </div>
 
-      {selected &&
+      {!hideChargeInfo &&
+      selected &&
       charge &&
       (charge.passToClient ? charge.clientSurcharge > 0 : charge.mediumTariff > 0) ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
@@ -335,10 +380,10 @@ export function PaymentMethodFields({
                 aria-hidden
               />
               <p>
-                Cobrás{" "}
+                Cobra{" "}
                 <span className="font-semibold text-foreground">{cop(charge.amountDue)}</span> en el
                 Bold de mostrador
-                {deviceAmountNote(charge)}. Cuando el aparato confirme, marcá pagado y finalizá.
+                {deviceAmountNote(charge)}. Cuando el datáfono apruebe, activa «Confirmación de pago validada» y {isCobro ? "registra el cobro" : "finaliza"}.
               </p>
             </div>
           ) : (
@@ -373,7 +418,7 @@ export function PaymentMethodFields({
                 type="button"
                 variant="outline"
                 className="h-10 w-full rounded-xl"
-                disabled={disabled || checkBusy || !liveLinkId || cooldown > 0 || linkPaid}
+                disabled={disabled || checkBusy || !liveLinkId || cooldown > 0 || (linkPaid && !isCobro)}
                 aria-describedby="bold-link-status"
                 onClick={() => void checkBoldPayment()}
               >
@@ -386,18 +431,22 @@ export function PaymentMethodFields({
                 className="text-xs text-muted-foreground"
               >
                 {!liveLinkId
-                  ? "Primero abrí WhatsApp para crear el link."
+                  ? "Primero abre WhatsApp para crear el link."
                   : checkBusy
                     ? "Consultando el pago en Bold…"
                     : linkPaid
-                      ? "Bold confirmó el pago. Al cerrar se vuelve a consultar."
+                      ? isCobro
+                        ? "Bold confirmó el pago."
+                        : "Bold confirmó el pago. Al cerrar se vuelve a consultar."
                       : cooldown > 0
-                        ? `Aún no pagó. Reintentá en ${cooldown} s. Podés cerrar: queda por cobrar.`
-                        : "Consultá Bold. Si aún no pagó, podés reintentar o cerrar: queda por cobrar."}
+                        ? `Aún no ha pagado. Reintenta en ${cooldown} s.${isCobro ? "" : " Puedes cerrar: queda por cobrar."}`
+                        : isCobro
+                          ? "Consulta Bold para confirmar el pago."
+                          : "Consulta Bold. Si aún no ha pagado, puedes reintentar o cerrar: queda por cobrar."}
               </p>
               {checkError ? (
                 <p role="alert" className="text-xs text-destructive">
-                  {checkError}. Reintentá o cerrá: queda por cobrar.
+                  {checkError}. Vuelve a intentar{isCobro ? "." : " o cierra: queda por cobrar."}
                 </p>
               ) : null}
             </div>
@@ -408,12 +457,12 @@ export function PaymentMethodFields({
       {needsEvidence ? (
         <div className="rounded-2xl border border-dashed border-border bg-secondary/30 p-3">
           <p className="text-xs text-muted-foreground">
-            {selected?.label} requiere foto del comprobante (captura o archivo).
+            {selected?.label} requiere el comprobante (foto{uploadEvidence ? ", captura o PDF" : " o captura"}).
           </p>
           <input
             ref={fileRef}
             type="file"
-            accept="image/jpeg,image/png,image/webp,image/gif"
+            accept={`image/jpeg,image/png,image/webp,image/gif${uploadEvidence ? ",application/pdf" : ""}`}
             className="hidden"
             onChange={(e) => void onPick(e.target.files?.[0])}
           />
@@ -449,15 +498,24 @@ export function PaymentMethodFields({
           </div>
           {evidenceUrl ? (
             <div className="relative mt-3 inline-block">
-              <img
-                src={resolveMediaUrl(evidenceUrl)}
-                alt="Evidencia de pago"
-                className="h-24 w-24 rounded-xl object-cover ring-1 ring-border"
-              />
+              {uploadEvidence && !localPreview?.url ? (
+                <p role="status" className="max-w-56 truncate rounded-xl border px-3 py-2 text-xs">
+                  Comprobante cargado{localPreview?.name ? `: ${localPreview.name}` : ""}
+                </p>
+              ) : (
+                <img
+                  src={uploadEvidence ? (localPreview?.url ?? "") : resolveMediaUrl(evidenceUrl)}
+                  alt="Comprobante de pago"
+                  width={96}
+                  height={96}
+                  className="h-24 w-24 rounded-xl object-cover ring-1 ring-border"
+                />
+              )}
               <Button
                 type="button"
                 variant="secondary"
                 size="icon"
+                aria-label="Quitar comprobante"
                 className="absolute -right-2 -top-2 h-7 w-7 rounded-full"
                 onClick={() => onEvidenceUrl("")}
                 disabled={disabled}

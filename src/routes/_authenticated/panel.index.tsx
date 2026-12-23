@@ -1,3 +1,4 @@
+import { pageTitle } from "@/lib/page-title";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -39,13 +40,13 @@ export const Route = createFileRoute("/_authenticated/panel/")({
   beforeLoad: requirePathAccess("/panel"),
   head: () => ({
     meta: [
-      { title: "Dashboard | Spa Kira" },
+      { title: pageTitle("Dashboard") },
       {
         name: "description",
         content:
           "Indicadores del día en Spa Kira: ventas, mascotas atendidas, citas agendadas e inventario bajo.",
       },
-      { property: "og:title", content: "Dashboard | Spa Kira" },
+      { property: "og:title", content: pageTitle("Dashboard") },
       { property: "og:description", content: "Resumen operativo diario del spa canino y felino." },
     ],
   }),
@@ -66,7 +67,10 @@ function Dashboard() {
   const lowStock = (inv.data ?? []).filter((i) => i.quantity <= i.min_stock);
   const activeStaff = (staff.data ?? []).filter((s) => s.active);
   const upcoming = (appts.data ?? [])
-    .filter((a) => new Date(a.starts_at) >= new Date() && a.status !== "cancelada")
+    .filter(
+      (a) =>
+        new Date(a.starts_at) >= new Date() && a.status !== "cancelada" && a.status !== "finalizada",
+    )
     .slice(0, 6);
 
   const salesByDay = Array.from({ length: 7 }).map((_, idx) => {

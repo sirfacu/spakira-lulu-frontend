@@ -1,3 +1,4 @@
+import { pageTitle } from "@/lib/page-title";
 import { useEffect, useState } from "react";
 import { createFileRoute, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -14,7 +15,7 @@ import { fetchMyOwner, updateMyOwner } from "@/lib/spa-queries";
 export const Route = createFileRoute("/_authenticated/panel/completar")({
   beforeLoad: requirePathAccess("/panel/completar"),
   head: () => ({
-    meta: [{ title: "Completar tus datos | Spa Kira" }],
+    meta: [{ title: pageTitle("Completar tus datos") }],
   }),
   component: CompletarPerfil,
 });

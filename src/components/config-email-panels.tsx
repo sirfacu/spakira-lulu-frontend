@@ -131,7 +131,7 @@ export function MailConfigPanel() {
           <div className="space-y-1 min-w-0">
             <Label className="text-base">Envío de correos</Label>
             <p className="text-sm text-muted-foreground">
-              Activá o pausá los mensajes automáticos del spa (citas, facturas y cancelaciones).
+              Activá o pausá los mensajes automáticos del spa (citas, comprobantes y cancelaciones).
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -466,9 +466,9 @@ export function EmailTemplatesPanel({
               <p className="text-sm font-medium">Enviar este correo</p>
               <p className="text-xs text-muted-foreground">
                 {selected.system === false
-                  ? "Plantilla extra: se guarda acá. Las citas y facturas siguen usando las cuatro de sistema."
+                  ? "Plantilla extra: se guarda acá. Las citas y comprobantes siguen usando las cuatro de sistema."
                   : enabled
-                    ? "Si está apagado, no se manda ese aviso (cita, factura, etc.)."
+                    ? "Si está apagado, no se manda ese aviso (cita, comprobante, etc.)."
                     : "Apagado: no se envía, el texto se conserva."}
               </p>
             </div>
@@ -557,7 +557,7 @@ export function EmailTemplatesPanel({
             title="¿Eliminar esta plantilla?"
             description={
               pendingDelete
-                ? `Se va a borrar «${pendingDelete.name}». Las de cita y factura no se pueden eliminar.`
+                ? `Se va a borrar «${pendingDelete.name}». Las de cita y comprobante no se pueden eliminar.`
                 : undefined
             }
             pending={deleteMut.isPending}

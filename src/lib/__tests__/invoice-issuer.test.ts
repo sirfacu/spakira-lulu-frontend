@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   normalizeInstagram,
   normalizeTaxId,
+  validateDianPrep,
   validateIssuer,
   vatChoiceFromApi,
   vatChoiceToApi,
@@ -45,6 +46,40 @@ describe("validateIssuer", () => {
   it("marca cada campo inválido", () => {
     const errors = validateIssuer({ legalName: "A".repeat(121), taxId: "abc", instagram: "a b" });
     expect(Object.keys(errors).sort()).toEqual(["instagram", "legalName", "taxId"]);
+  });
+});
+
+describe("validateDianPrep", () => {
+  const filled = {
+    enabled: true,
+    resolution: "18764000001234",
+    prefix: "SKFE",
+    rangeFrom: "1",
+    rangeTo: "5000",
+    validFrom: "2026-01-01",
+    validTo: "2027-01-01",
+  };
+
+  it("apagado no exige campos", () => {
+    expect(validateDianPrep({ ...filled, enabled: false, resolution: "" })).toEqual({});
+  });
+
+  it("prendido y completo no marca errores", () => {
+    expect(validateDianPrep(filled)).toEqual({});
+  });
+
+  it("prendido exige resolución, rango y vigencia coherentes", () => {
+    const errors = validateDianPrep({
+      ...filled,
+      resolution: "",
+      rangeFrom: "10",
+      rangeTo: "2",
+      validFrom: "2027-01-01",
+      validTo: "2026-01-01",
+    });
+    expect(errors.dianResolution).toBeTruthy();
+    expect(errors.dianRangeTo).toBeTruthy();
+    expect(errors.dianValidTo).toBeTruthy();
   });
 });
 

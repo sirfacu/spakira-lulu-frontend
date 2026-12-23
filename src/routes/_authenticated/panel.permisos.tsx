@@ -1,3 +1,4 @@
+import { pageTitle } from "@/lib/page-title";
 import { useMemo, useState } from "react";
 import { createFileRoute, useRouteContext } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -21,7 +22,7 @@ import {
 export const Route = createFileRoute("/_authenticated/panel/permisos")({
   beforeLoad: requirePathAccess("/panel/permisos"),
   head: () => ({
-    meta: [{ title: "Roles y permisos | Spa Kira" }],
+    meta: [{ title: pageTitle("Roles y permisos") }],
   }),
   component: PermisosPage,
 });

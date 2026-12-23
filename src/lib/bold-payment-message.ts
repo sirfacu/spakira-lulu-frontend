@@ -32,8 +32,8 @@ export function boldWhatsAppPaymentMessage(opts: {
   const vatIncluded = opts.vat?.included ? vatText : null;
   const link = (opts.paymentSessionUrl || "").trim();
   const payBlock = link
-    ? `Para realizar tu pago hacé clic aquí:\n${link}`
-    : "Para pagar: respondé este mensaje y te enviamos el link Bold, o pagá en el aparato del spa con el monto de arriba.";
+    ? `Para realizar tu pago haz clic aquí:\n${link}`
+    : "Para pagar: responde este mensaje y te enviamos el link Bold, o paga en el aparato del spa con el monto de arriba.";
 
   return [
     `Hola ${owner} 👋`,

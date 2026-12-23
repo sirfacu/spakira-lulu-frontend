@@ -152,7 +152,7 @@ export function ClientAgenda() {
     if (!selected) return null;
     const now = Date.now();
     const upcoming = (mine.data ?? [])
-      .filter((a) => (a.pets?.id ?? a.pet_id) === selected.id && a.status !== "cancelada")
+      .filter((a) => (a.pets?.id ?? a.pet_id) === selected.id && a.status !== "cancelada" && a.status !== "finalizada")
       .filter((a) => new Date(a.starts_at).getTime() >= now)
       .sort((a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime());
     return upcoming[0] ?? null;

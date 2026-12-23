@@ -1,8 +1,10 @@
+import { homeTitle } from "@/lib/page-title";
+import { rememberAccessDenied } from "@/lib/access-denied";
+import { getToken, mayHaveSession } from "@/lib/api";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Outlet,
   createRootRouteWithContext,
-  redirect,
   useRouter,
   HeadContent,
   Scripts,
@@ -22,18 +24,22 @@ import { installLocalClientLogging, logError } from "@/lib/local-client-logging"
 
 function NotFoundComponent() {
   // Sesión viva + ruta desconocida → panel (evita “login ok → marketing home”).
-  if (typeof window !== "undefined") {
-    const path = window.location.pathname;
+  // Se redirige en un efecto: lanzar `redirect` durante el render caía en ErrorComponent.
+  useEffect(() => {
+    const { pathname, search } = window.location;
     // Si algún navigate dejó el id de ruta en la URL, corregir al fullPath real.
-    if (path.startsWith("/_authenticated")) {
-      const fixed = path.replace(/^\/_authenticated/, "") || "/panel";
-      throw redirect({ href: `${fixed}${window.location.search}` });
+    if (pathname.startsWith("/_authenticated")) {
+      const fixed = pathname.replace(/^\/_authenticated/, "") || "/panel";
+      window.location.replace(`${fixed}${search}`);
+      return;
     }
-    if (window.localStorage.getItem("spakira_lulu_token")) {
-      throw redirect({ href: "/panel" });
-    }
-  }
-  throw redirect({ href: "/home" });
+    // Con cookie HttpOnly no hay token local: bajo /panel decide el guard de sesión.
+    const toPanel = mayHaveSession() && (pathname.startsWith("/panel") || Boolean(getToken()));
+    if (toPanel) rememberAccessDenied();
+    window.location.replace(toPanel ? "/panel" : "/home");
+  }, []);
+
+  return <KiraLoader variant="fullscreen" />;
 }
 
 function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
@@ -92,7 +98,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Spa Kira — Luxury pet grooming" },
+      { title: homeTitle() },
       {
         name: "description",
         content:

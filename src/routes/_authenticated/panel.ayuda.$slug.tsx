@@ -1,3 +1,4 @@
+import { pageTitle } from "@/lib/page-title";
 import { useEffect, useRef } from "react";
 import { Link, createFileRoute, redirect } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
@@ -22,7 +23,7 @@ export const Route = createFileRoute("/_authenticated/panel/ayuda/$slug")({
     const title = doc?.title ?? "Ayuda";
     return {
       meta: [
-        { title: `${title} | Spa Kira` },
+        { title: pageTitle(title) },
         { name: "description", content: doc?.summary ?? "Guía operativa del panel." },
       ],
     };
