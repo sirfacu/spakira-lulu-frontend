@@ -371,7 +371,8 @@ export function FinishAppointmentDialog({
       onOpenChange(false);
       onDone();
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409) {
+      // Otros 409 (p. ej. monto del link Bold distinto) dejan la cita abierta: mostrar el motivo.
+      if (e instanceof ApiError && e.status === 409 && e.message === "La cita ya está finalizada") {
         toast.success("El servicio ya estaba cerrado. Recargá la agenda.");
         setConfirmOpen(false);
         onOpenChange(false);
