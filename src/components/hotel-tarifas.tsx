@@ -114,7 +114,7 @@ function previewEffective(
   return v;
 }
 
-export function HotelTarifas() {
+export function HotelTarifas({ embedded = false }: { embedded?: boolean }) {
   const { user } = useRouteContext({ from: "/_authenticated" });
   const isAdmin = normalizeRole(user?.role) === "admin";
   const qc = useQueryClient();
@@ -269,8 +269,8 @@ export function HotelTarifas() {
 
   const data = pricing.data;
 
-  return (
-    <AppShell title="Tarifas" subtitle="Hotel · precios, horarios y temporadas">
+  const body = (
+    <>
       {pricing.isLoading ? (
         <p className="text-sm text-muted-foreground">Cargando tarifas…</p>
       ) : pricing.isError ? (
@@ -705,6 +705,12 @@ export function HotelTarifas() {
           ) : null}
         </div>
       )}
+    </>
+  );
+  if (embedded) return body;
+  return (
+    <AppShell title="Tarifas" subtitle="Hotel · precios, horarios y temporadas">
+      {body}
     </AppShell>
   );
 }

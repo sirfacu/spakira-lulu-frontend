@@ -38,6 +38,12 @@ import {
 import { BreedChargeQuote } from "@/components/breed-charge-quote";
 import { ServiceCostByBreedPanel } from "@/components/service-cost-by-breed-panel";
 import { AntipulgasSettings } from "@/components/antipulgas-settings";
+import { HotelTarifas } from "@/components/hotel-tarifas";
+import { ServiciosModulos } from "@/components/servicios-modulos";
+import { VeterinaryServicesDraft } from "@/components/veterinary-services-draft";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import type { VetDraftSection } from "@/components/veterinary-services-draft";
+import { IMAGING, SURGERIES, VET_HOME_GROUPS } from "@/lib/veterinary-catalog";
 import {
   breedPriceHintQuery,
   fetchAntipulgasConfig,
@@ -96,8 +102,30 @@ type ServiceForm = {
   activities: string[];
   uses_medicated: boolean;
   uses_colorimetry: boolean;
-  category: "spa" | "veterinary";
+  category: "spa" | "veterinary" | "hotel";
 };
+
+type ModuleTab = "spa" | "hotel" | "veterinary";
+type VetSection = "consultas" | "vacunas" | "examenes" | "cirugias" | "internacion";
+
+function serviceModule(s: Pick<Service, "category">): ModuleTab {
+  if (s.category === "veterinary") return "veterinary";
+  if (s.category === "hotel") return "hotel";
+  return "spa";
+}
+
+function publishedNow(s: Service): boolean {
+  if (!s.is_public) return false;
+  if (s.publish_at && new Date(s.publish_at).getTime() > Date.now()) return false;
+  return true;
+}
+
+function isVetConsult(name: string): boolean {
+  if (SURGERIES.includes(name as (typeof SURGERIES)[number])) return false;
+  if (IMAGING.includes(name as (typeof IMAGING)[number])) return false;
+  if ((VET_HOME_GROUPS as readonly string[]).includes(name)) return false;
+  return true;
+}
 
 const emptyForm = (): ServiceForm => ({
   name: "",
@@ -147,7 +175,8 @@ function serviceToForm(s: Service): ServiceForm {
     activities: [...(s.activities ?? [])].filter((a) => a !== "accesorios"),
     uses_medicated: Boolean(s.uses_medicated),
     uses_colorimetry: Boolean(s.uses_colorimetry),
-    category: s.category === "veterinary" ? "veterinary" : "spa",
+    category:
+      s.category === "veterinary" ? "veterinary" : s.category === "hotel" ? "hotel" : "spa",
   };
 }
 
@@ -167,11 +196,12 @@ function Servicios() {
   const veterinaryOn = Boolean(
     (user as { veterinary_enabled?: boolean } | undefined)?.veterinary_enabled,
   );
+  const hotelOn = Boolean((user as { hotel_enabled?: boolean } | undefined)?.hotel_enabled);
+  const allCategories = veterinaryOn || hotelOn;
   const services = useQuery({
     ...panelServicesQuery,
-    queryKey: ["services", veterinaryOn ? "with-veterinary" : "spa"],
-    queryFn: () =>
-      api<Service[]>(veterinaryOn ? "/services?category=all" : "/services"),
+    queryKey: ["services", allCategories ? "all-modules" : "spa"],
+    queryFn: () => api<Service[]>(allCategories ? "/services?category=all" : "/services"),
   });
   const activityCatalog = useQuery(serviceActivityCatalogQuery);
   const pets = useQuery(petsQuery);
@@ -197,7 +227,10 @@ function Servicios() {
   const [pendingDelete, setPendingDelete] = useState<{ name: string; id: string } | null>(null);
   const [materialDrafts, setMaterialDrafts] = useState<ServiceMaterialDraft[]>([]);
   const [clientPetId, setClientPetId] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState<"todos" | "spa" | "veterinary">("todos");
+  const [moduleTab, setModuleTab] = useState<ModuleTab>("spa");
+  const [vetSection, setVetSection] = useState<VetSection>("consultas");
+  const [consultServiceId, setConsultServiceId] = useState("");
+  const [consultAt, setConsultAt] = useState("");
   const includeAntipulgas = form.activities.includes("pulgas");
   const antipulgasRule = useQuery({
     queryKey: ["antipulgas-config"],
@@ -220,7 +253,7 @@ function Servicios() {
   };
 
   const openNew = () => {
-    setForm(emptyForm());
+    setForm({ ...emptyForm(), category: moduleTab === "hotel" ? "spa" : moduleTab });
     setMaterialDrafts([]);
     setEditing("new");
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -284,15 +317,14 @@ function Servicios() {
             : list.length,
         publish_at,
         activities:
-          veterinaryOn && form.category === "veterinary"
-            ? []
-            : form.activities.filter((a) => a !== "accesorios"),
-        uses_medicated: veterinaryOn && form.category === "veterinary" ? false : form.uses_medicated,
-        uses_colorimetry: veterinaryOn && form.category === "veterinary" ? false : form.uses_colorimetry,
-        category: veterinaryOn ? form.category : "spa",
-        is_public: veterinaryOn && form.category === "veterinary" ? false : is_public,
+          form.category === "spa" ? form.activities.filter((a) => a !== "accesorios") : [],
+        uses_medicated: form.category === "spa" ? form.uses_medicated : false,
+        uses_colorimetry: form.category === "spa" ? form.uses_colorimetry : false,
+        category: form.category,
+        is_public,
+        enabled: editing && typeof editing === "object" ? editing.enabled !== false : true,
       }).then(async (saved) => {
-        if (veterinaryOn && form.category === "veterinary") {
+        if (form.category !== "spa") {
           await putServiceMaterials(saved.id, []);
         } else if (materialDrafts.length) {
           await putServiceMaterials(saved.id, draftsToApiPayload(materialDrafts));
@@ -320,16 +352,57 @@ function Servicios() {
     onError: (err: Error) => toast.error(err.message),
   });
 
+  const consultMut = useMutation({
+    mutationFn: () =>
+      api("/servicios/solicitudes", {
+        method: "POST",
+        body: {
+          kind: "vet_consult",
+          pet_id: selectedClientPet?.id,
+          service_id: consultServiceId,
+          starts_at: new Date(consultAt).toISOString(),
+        },
+      }),
+    onSuccess: async () => {
+      toast.success("La consulta quedó pendiente. El negocio asigna el veterinario.");
+      setConsultServiceId("");
+      setConsultAt("");
+      await qc.invalidateQueries({ queryKey: ["servicios-catalogo"] });
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
+  const visibleList = useMemo(() => {
+    return list.filter((item) => {
+      if (moduleTab === "hotel") return false;
+      if (serviceModule(item) !== moduleTab) return false;
+      if (!canManage && !publishedNow(item)) return false;
+      if (moduleTab === "veterinary" && IMAGING.includes(item.name as (typeof IMAGING)[number])) {
+        return false;
+      }
+      if (moduleTab === "veterinary" && SURGERIES.includes(item.name as (typeof SURGERIES)[number])) {
+        return false;
+      }
+      if (moduleTab === "veterinary" && (VET_HOME_GROUPS as readonly string[]).includes(item.name)) {
+        return false;
+      }
+      if (item.enabled === false) return false;
+      return true;
+    });
+  }, [list, moduleTab, canManage]);
+
   return (
     <AppShell
       title="Servicios"
       subtitle={
         canManage
-          ? "Arrastrá las fichas para ordenar · programá la publicación en la página"
-          : "Listado oficial (solo lectura)"
+          ? "Editá, publicá y definí precios por módulo."
+          : perms.isCliente
+            ? "Ves solo lo publicado. En spa el valor se confirma en la cita."
+            : "Personal consulta. Ve precios de lista. No edita."
       }
       actions={
-        canManage && !editing ? (
+        canManage && !editing && moduleTab !== "hotel" ? (
           <Button className="rounded-xl" onClick={openNew}>
             <Plus className="mr-2 h-4 w-4" /> Nuevo servicio
           </Button>
@@ -376,9 +449,9 @@ function Servicios() {
               {editing === "new" ? "Nuevo servicio" : `Editar: ${editing.name}`}
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              {form.category === "veterinary"
-                ? "Nombre, precio y duración. El servicio clínico no se publica en la página."
-                : "Datos, precio, publicación, actividades e insumos en la misma pantalla."}
+              {form.category === "spa"
+                ? "Datos, precio, publicación, actividades e insumos en la misma pantalla."
+                : "Nombre, precio, duración y publicación. Si no está publicado, el cliente no lo ve."}
             </p>
 
             <div className="mt-8 grid gap-8 xl:grid-cols-2">
@@ -395,7 +468,7 @@ function Servicios() {
                       className="h-11 rounded-xl"
                     />
                   </div>
-                  {veterinaryOn ? (
+                  {veterinaryOn || hotelOn ? (
                     <div className="space-y-2">
                       <Label>Categoría</Label>
                       <Select
@@ -403,10 +476,11 @@ function Servicios() {
                         onValueChange={(value) =>
                           setForm((current) => ({
                             ...current,
-                            category: value === "veterinary" ? "veterinary" : "spa",
-                            activities: value === "veterinary" ? [] : current.activities,
-                            uses_medicated: value === "veterinary" ? false : current.uses_medicated,
-                            uses_colorimetry: value === "veterinary" ? false : current.uses_colorimetry,
+                            category:
+                              value === "veterinary" ? "veterinary" : value === "hotel" ? "hotel" : "spa",
+                            activities: value === "spa" ? current.activities : [],
+                            uses_medicated: value === "spa" ? current.uses_medicated : false,
+                            uses_colorimetry: value === "spa" ? current.uses_colorimetry : false,
                           }))
                         }
                       >
@@ -415,7 +489,8 @@ function Servicios() {
                         </SelectTrigger>
                         <SelectContent>
                           <SelectItem value="spa">Spa</SelectItem>
-                          <SelectItem value="veterinary">Veterinaria</SelectItem>
+                          {hotelOn ? <SelectItem value="hotel">Hotel</SelectItem> : null}
+                          {veterinaryOn ? <SelectItem value="veterinary">Veterinaria</SelectItem> : null}
                         </SelectContent>
                       </Select>
                     </div>
@@ -543,7 +618,6 @@ function Servicios() {
                   )}
                 </section>
 
-                {form.category === "veterinary" ? null : (
                 <section className="space-y-4 border-t border-border/70 pt-8">
                   <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                     Publicación
@@ -582,10 +656,9 @@ function Servicios() {
                     </div>
                   ) : null}
                 </section>
-                )}
               </div>
 
-              {form.category === "veterinary" ? null : (
+              {form.category !== "spa" ? null : (
               <div className="space-y-8">
                 <section className="space-y-3">
                   <div>
@@ -732,45 +805,94 @@ function Servicios() {
             </div>
           ) : null}
 
-          {canManage ? <AntipulgasSettings items={inventoryForRule.data ?? []} /> : null}
+          {hotelOn || veterinaryOn ? (
+            <Tabs
+              className="mt-6"
+              value={moduleTab}
+              onValueChange={(value) =>
+                setModuleTab(value === "hotel" || value === "veterinary" ? value : "spa")
+              }
+            >
+              <TabsList aria-label="Módulo">
+                <TabsTrigger value="spa">Spa</TabsTrigger>
+                {hotelOn ? <TabsTrigger value="hotel">Hotel</TabsTrigger> : null}
+                {veterinaryOn ? <TabsTrigger value="veterinary">Veterinaria</TabsTrigger> : null}
+              </TabsList>
+            </Tabs>
+          ) : null}
 
-          {veterinaryOn ? (
-            <div className="mt-6 flex flex-wrap gap-2">
-              {(
-                [
-                  ["todos", "Todos"],
-                  ["spa", "Spa"],
-                  ["veterinary", "Veterinaria"],
-                ] as const
-              ).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  className={`rounded-full border px-3 py-1 text-xs ${
-                    categoryFilter === id
-                      ? "border-accent bg-accent/15"
-                      : "border-border text-muted-foreground"
-                  }`}
-                  onClick={() => setCategoryFilter(id)}
-                >
-                  {label}
-                </button>
-              ))}
+          {canManage && moduleTab === "spa" ? <AntipulgasSettings items={inventoryForRule.data ?? []} /> : null}
+
+          {canManage && moduleTab === "veterinary" ? (
+            <Tabs
+              className="mt-4"
+              value={vetSection}
+              onValueChange={(value) =>
+                setVetSection(
+                  value === "vacunas" ||
+                    value === "examenes" ||
+                    value === "cirugias" ||
+                    value === "internacion"
+                    ? value
+                    : "consultas",
+                )
+              }
+            >
+              <TabsList aria-label="Veterinaria" className="flex h-auto flex-wrap">
+                <TabsTrigger value="consultas">Consultas</TabsTrigger>
+                <TabsTrigger value="vacunas">Vacunas</TabsTrigger>
+                <TabsTrigger value="examenes">Exámenes</TabsTrigger>
+                <TabsTrigger value="cirugias">Cirugías</TabsTrigger>
+                <TabsTrigger value="internacion">Internación</TabsTrigger>
+              </TabsList>
+            </Tabs>
+          ) : null}
+
+          <ServiciosModulos
+            tab={moduleTab}
+            isAdmin={canManage}
+            isCliente={perms.isCliente}
+            petId={selectedClientPet?.id ?? ""}
+            {...(canManage && moduleTab === "veterinary" ? { vetSection } : {})}
+          />
+
+          {moduleTab === "hotel" && canManage ? (
+            <div className="mt-6">
+              <HotelTarifas embedded />
             </div>
           ) : null}
 
+          {moduleTab === "veterinary" && canManage && vetSection !== "consultas" && vetSection !== "internacion" ? (
+            <div className="mt-6">
+              <VeterinaryServicesDraft embedded section={vetSection as VetDraftSection} />
+            </div>
+          ) : null}
+
+          {moduleTab === "hotel" || (canManage && moduleTab === "veterinary" && vetSection !== "consultas") ? null : (
           <ReorderList
-        items={
-          veterinaryOn && categoryFilter !== "todos"
-            ? list.filter((item) => (item.category || "spa") === categoryFilter)
-            : list
-        }
-        disabled={!canManage || (veterinaryOn && categoryFilter !== "todos")}
+        items={visibleList}
+        disabled={!canManage}
         className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
+        trailing={
+          canManage && (moduleTab === "spa" || moduleTab === "veterinary") ? (
+            <button
+              type="button"
+              onClick={openNew}
+              className="card-soft group flex min-h-[22rem] flex-col items-center justify-center gap-3 border-dashed border-primary/25 bg-primary/[0.03] text-primary transition-colors duration-300 hover:border-primary/45 hover:bg-primary/[0.06] hover:shadow-lift"
+              aria-label="Agregar servicio"
+            >
+              <span className="grid h-16 w-16 place-items-center rounded-full bg-primary/10">
+                <Plus className="h-8 w-8" strokeWidth={2.25} />
+              </span>
+              <span className="font-display text-lg font-bold">Agregar servicio</span>
+            </button>
+          ) : null
+        }
         onReorder={(next) => {
-          if (veterinaryOn && categoryFilter !== "todos") return;
-          setList(next);
-          reorderMut.mutate(next.map((s) => s.id));
+          const others = list.filter((item) => serviceModule(item) !== moduleTab);
+          const merged = [...next, ...others];
+          setList(merged);
+          reorderMut.mutate(merged.map((s) => s.id));
         }}
         renderItem={(s, { isDragging, dragHandleProps }) => {
           const badge = publishBadge(s);
@@ -817,9 +939,13 @@ function Servicios() {
               <div className="flex flex-1 flex-col p-5">
                 <h3 className="font-display text-lg font-bold text-primary">
                   {s.name}
-                  {veterinaryOn ? (
+                  {hotelOn || veterinaryOn ? (
                     <span className="ml-2 align-middle text-xs font-medium text-muted-foreground">
-                      {s.category === "veterinary" ? "Veterinaria" : "Spa"}
+                      {s.category === "veterinary"
+                        ? "Veterinaria"
+                        : s.category === "hotel"
+                          ? "Hotel"
+                          : "Spa"}
                     </span>
                   ) : null}
                 </h3>
@@ -841,18 +967,21 @@ function Servicios() {
                 ) : null}
                 <div className="mt-4">
                   <p className="font-display text-xl font-bold text-accent">
-                    {perms.isCliente
+                    {perms.isCliente && serviceModule(s) === "spa"
                       ? servicePriceHeadlineForClient(s, breedHint.data, !!selectedClientPet)
                       : servicePriceHeadline(s)}
                   </p>
-                  {(perms.isCliente
+                  {(perms.isCliente && serviceModule(s) === "spa"
                     ? servicePriceNoteForClient(s, breedHint.data, !!selectedClientPet)
                     : servicePriceNote(s)) ? (
                     <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-                      {perms.isCliente
+                      {perms.isCliente && serviceModule(s) === "spa"
                         ? servicePriceNoteForClient(s, breedHint.data, !!selectedClientPet)
                         : servicePriceNote(s)}
                     </p>
+                  ) : null}
+                  {moduleTab === "veterinary" && SURGERIES.includes(s.name as (typeof SURGERIES)[number]) ? (
+                    <p className="mt-1 text-xs text-muted-foreground">No se agenda desde Servicios.</p>
                   ) : null}
                 </div>
                 {perms.isCliente ? (
@@ -864,17 +993,30 @@ function Servicios() {
                     >
                       Leer más
                     </Button>
-                    <Button
-                      className="h-11 w-full rounded-xl"
-                      onClick={() =>
-                        void navigate({
-                          to: "/panel/agenda",
-                          search: { service: s.id, google: undefined },
-                        })
-                      }
-                    >
-                      <CalendarPlus className="mr-2 h-4 w-4" /> Agendar
-                    </Button>
+                    {serviceModule(s) === "spa" ? (
+                      <Button
+                        className="h-11 w-full rounded-xl"
+                        onClick={() =>
+                          void navigate({
+                            to: "/panel/agenda",
+                            search: { service: s.id, google: undefined },
+                          })
+                        }
+                      >
+                        <CalendarPlus className="mr-2 h-4 w-4" /> Agendar
+                      </Button>
+                    ) : null}
+                    {serviceModule(s) === "veterinary" && isVetConsult(s.name) ? (
+                      <Button
+                        className="h-11 w-full rounded-xl"
+                        onClick={() => {
+                          setConsultServiceId(s.id);
+                          setConsultAt("");
+                        }}
+                      >
+                        <CalendarPlus className="mr-2 h-4 w-4" /> Agendar consulta
+                      </Button>
+                    ) : null}
                   </div>
                 ) : null}
                 {!perms.isCliente && !canManage ? (
@@ -913,28 +1055,54 @@ function Servicios() {
           );
         }}
       />
+          )}
 
-      {canManage ? (
-        <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-          <button
-            type="button"
-            onClick={openNew}
-            className="card-soft group flex min-h-[22rem] flex-col items-center justify-center gap-3 border-dashed border-primary/25 bg-primary/[0.03] text-primary transition-all duration-300 hover:-translate-y-1.5 hover:border-primary/45 hover:bg-primary/[0.06] hover:shadow-lift"
-            aria-label="Agregar servicio"
-          >
-            <span className="grid h-16 w-16 place-items-center rounded-full bg-primary/10 transition-transform duration-300 group-hover:scale-105">
-              <Plus className="h-8 w-8" strokeWidth={2.25} />
-            </span>
-            <span className="font-display text-lg font-bold">Agregar servicio</span>
-          </button>
-        </div>
+      {consultServiceId && perms.isCliente ? (
+        <section className="card-soft mt-6 p-5">
+          <h2 className="font-display text-xl font-bold text-primary">Agendar consulta</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            El negocio asigna el veterinario. El pago queda para recepción.
+          </p>
+          <div className="mt-3 grid gap-3 sm:max-w-md">
+            <div>
+              <Label htmlFor="consult-at">Día y hora</Label>
+              <Input
+                id="consult-at"
+                type="datetime-local"
+                className="mt-1 h-11 rounded-xl"
+                value={consultAt}
+                onChange={(e) => setConsultAt(e.target.value)}
+              />
+            </div>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                className="h-11 rounded-xl"
+                disabled={!selectedClientPet?.id || !consultAt || consultMut.isPending}
+                onClick={() => consultMut.mutate()}
+              >
+                Confirmar horario
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11 rounded-xl"
+                onClick={() => setConsultServiceId("")}
+              >
+                Cancelar
+              </Button>
+            </div>
+          </div>
+        </section>
       ) : null}
 
-      {!list.length && !canManage ? <Empty message="Sin servicios." /> : null}
+      {!visibleList.length && !canManage && moduleTab !== "hotel" ? (
+        <Empty message="Sin servicios." />
+      ) : null}
         </>
       )}
 
-      {canManage && !editing ? <ServiceActivityAdmin /> : null}
+      {canManage && !editing && moduleTab === "spa" ? <ServiceActivityAdmin /> : null}
 
       <ServiceDetailDialog
         service={detailService}
@@ -942,7 +1110,11 @@ function Servicios() {
         onOpenChange={(open) => {
           if (!open) setDetailService(null);
         }}
-        showAgendar={!!detailService && (perms.isCliente || perms.isColaborador)}
+        showAgendar={
+          !!detailService &&
+          serviceModule(detailService) === "spa" &&
+          (perms.isCliente || perms.isColaborador)
+        }
         breedHint={perms.isCliente ? breedHint.data : null}
         petSelected={perms.isCliente && !!selectedClientPet}
         staffQuote={!perms.isCliente}

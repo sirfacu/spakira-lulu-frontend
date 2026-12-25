@@ -30,8 +30,8 @@ export const Route = createFileRoute("/_authenticated/panel/veterinaria/tarifas"
 
     return (
       <AppShell
-        title="Tarifas de internación"
-        subtitle="Día/cama, check-in–out y cargos pendientes al egreso."
+        title="Cargos de internación"
+        subtitle="Cargos pendientes al egreso. Las tarifas se editan en Servicios."
       >
         <div className="mb-4">
           <label className="text-sm text-muted-foreground">

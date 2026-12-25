@@ -140,14 +140,13 @@ export const VETERINARY_SECTIONS = [
     label: "Hospitalización",
     capabilities: ["vet.write", "vet.exam", "vet.schedule"],
   },
-  { id: "tarifas", path: "/panel/veterinaria/tarifas", label: "Tarifas internación", capabilities: [] },
+  { id: "tarifas", path: "/panel/veterinaria/tarifas", label: "Cargos internación", capabilities: [] },
   {
     id: "plantillas",
     path: "/panel/veterinaria/plantillas",
     label: "Plantillas correo",
     capabilities: [],
   },
-  { id: "servicios", path: "/panel/veterinaria/servicios", label: "Servicios", capabilities: [] },
 ] as const;
 
 export function canFilterVeterinaryAgenda(
@@ -242,14 +241,6 @@ export const HOTEL_SECTIONS = [
     group: "config" as const,
   },
   {
-    id: "tarifas",
-    path: "/panel/hotel/configuracion/tarifas",
-    label: "Tarifas",
-    capabilities: ["hotel.operate"] as const,
-    adminOnly: true,
-    group: "config" as const,
-  },
-  {
     id: "plantillas",
     path: "/panel/hotel/configuracion/plantillas",
     label: "Plantillas",
@@ -339,8 +330,8 @@ export function staffPersona(user: StaffNavUser | null | undefined): StaffPerson
 
 /** Ítems "núcleo" del panel spa que conserva cada persona de oficio (mock A). */
 const PERSONA_CORE_PATHS: Partial<Record<StaffPersona, readonly string[]>> = {
-  hotel: ["/panel/mascotas", "/panel/propietarios"],
-  vet: ["/panel/agenda", "/panel/mascotas"],
+  hotel: ["/panel/mascotas", "/panel/propietarios", "/panel/precios"],
+  vet: ["/panel/agenda", "/panel/mascotas", "/panel/precios"],
 };
 
 /**

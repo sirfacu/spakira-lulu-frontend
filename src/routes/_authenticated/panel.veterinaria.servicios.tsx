@@ -1,21 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { VeterinaryServicesDraft } from "@/components/veterinary-services-draft";
-import { normalizeRole, veterinarySections } from "@/lib/roles";
-import { redirectDenied } from "@/lib/route-access";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
+/** Servicios de veterinaria viven en el menú global Servicios. */
 export const Route = createFileRoute("/_authenticated/panel/veterinaria/servicios")({
-  beforeLoad: ({ context }) => {
-    const allowed = veterinarySections(context.user);
-    if (
-      context.user?.veterinary_enabled &&
-      normalizeRole(context.user.role) === "admin" &&
-      allowed.some((section) => section.id === "servicios")
-    ) {
-      return;
-    }
-    redirectDenied(context.user);
-  },
-  component: function VeterinaryServicios() {
-    return <VeterinaryServicesDraft />;
+  beforeLoad: () => {
+    throw redirect({ to: "/panel/precios" });
   },
 });

@@ -99,14 +99,14 @@ describe("sidebar matrix (mock A)", () => {
     expect(hotelSections(spa)).toEqual([]);
   });
 
-  it("hotel operate: Hotel (Ocupación, Recepción; Rutas es menú aparte) + Mascotas/Usuarios; sin agenda, servicios ni inventario", () => {
-    expect(visible(hotel)).toEqual(["/panel/mascotas", "/panel/propietarios"]);
+  it("hotel operate: Hotel (Ocupación, Recepción; Rutas es menú aparte) + Mascotas/Usuarios/Servicios; sin agenda ni inventario", () => {
+    expect(visible(hotel)).toEqual(["/panel/mascotas", "/panel/propietarios", "/panel/precios"]);
     expect(hotelSections(hotel).map((s) => s.id)).toEqual(["ocupacion", "recepcion"]);
     expect(veterinarySections(hotel)).toEqual([]);
   });
 
   it("vet clínico: Veterinaria + Mi agenda y Mascotas; sin hotel, usuarios ni inventario", () => {
-    expect(visible(vet)).toEqual(["/panel/agenda", "/panel/mascotas"]);
+    expect(visible(vet)).toEqual(["/panel/agenda", "/panel/mascotas", "/panel/precios"]);
     expect(veterinarySections(vet).map((s) => s.id)).toEqual([
       "consultas",
       "ordenes",

@@ -6,6 +6,7 @@ type Props<T extends { id: string }> = {
   onReorder: (next: T[]) => void;
   className?: string;
   disabled?: boolean;
+  trailing?: ReactNode;
   /** Render each item; dragHandleProps go on a non-button element (div/span). */
   renderItem: (
     item: T,
@@ -31,6 +32,7 @@ export function ReorderList<T extends { id: string }>({
   onReorder,
   className,
   disabled,
+  trailing,
   renderItem,
 }: Props<T>) {
   const [dragId, setDragId] = useState<string | null>(null);
@@ -105,6 +107,7 @@ export function ReorderList<T extends { id: string }>({
           })}
         </div>
       ))}
+      {trailing}
     </div>
   );
 }

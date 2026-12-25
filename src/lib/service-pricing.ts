@@ -62,12 +62,25 @@ export function servicePriceHeadline(
   return servicePriceLabel(s);
 }
 
+export const VET_PRICE_NOTE = "Valor de referencia. El monto final se confirma en recepción.";
+
 export function servicePriceNote(
-  s: Pick<Service, "price_note" | "price_min" | "price_max" | "price_pending">,
+  s: Pick<Service, "price_note" | "price_min" | "price_max" | "price_pending" | "category">,
 ): string {
-  if (isPendingCatalogPrice(s)) return PENDING_SERVICE_PRICE_NOTE;
-  if (s.price_note?.trim()) return s.price_note.trim();
-  if (isVariableServicePrice(s)) return DEFAULT_PRICE_NOTE;
+  const customNote = s.price_note?.trim() ?? "";
+  if ((s.category || "spa") === "veterinary") {
+    if (customNote && customNote !== DEFAULT_PRICE_NOTE && customNote !== PENDING_SERVICE_PRICE_NOTE) {
+      return customNote;
+    }
+    return VET_PRICE_NOTE;
+  }
+  if (customNote) return customNote;
+  if (isPendingCatalogPrice({ price_pending: s.price_pending ?? false, price: null, price_min: s.price_min ?? null, price_max: s.price_max ?? null })) {
+    return PENDING_SERVICE_PRICE_NOTE;
+  }
+  if (isVariableServicePrice({ price: 0, price_min: s.price_min ?? null, price_max: s.price_max ?? null })) {
+    return DEFAULT_PRICE_NOTE;
+  }
   return DEFAULT_PRICE_NOTE;
 }
 

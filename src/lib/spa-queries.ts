@@ -210,6 +210,7 @@ export type Service = {
   duration_min: number;
   image_url: string | null;
   is_public: boolean;
+  enabled?: boolean;
   is_addon?: boolean;
   sort_order: number;
   publish_at?: string | null;
@@ -1886,6 +1887,7 @@ export async function upsertService(
       duration_min: input.duration_min ?? 60,
       image_url: input.image_url ?? null,
       is_public: input.is_public ?? true,
+      enabled: input.enabled ?? true,
       sort_order: input.sort_order ?? 0,
       publish_at: input.publish_at ?? null,
       activities: input.activities ?? [],

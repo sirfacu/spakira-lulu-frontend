@@ -10,6 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ChevronDown } from "lucide-react";
 import { filterInventoryByModule, defaultDispenseMode } from "@/lib/inventory-module";
 import { doseUnitLabel } from "@/lib/inventory-qty";
+import { stayTariffLabel } from "@/lib/internacion-labels";
 
 const PET_PLACEHOLDER = "/images/kira-face-grey.png";
 
@@ -667,6 +668,10 @@ export function VeterinaryHospitalization() {
             }
           }}
         />
+      ) : null}
+
+      {isAdmin && locationId ? (
+        <VeterinaryHospTariffsPanel locationId={locationId} mode="visitas" />
       ) : null}
     </div>
     </AppShell>
@@ -1862,7 +1867,13 @@ function HospRoundPanel({ locationId, canAct }: { locationId: string; canAct: bo
   );
 }
 
-export function VeterinaryHospTariffsPanel({ locationId }: { locationId: string }) {
+export function VeterinaryHospTariffsPanel({
+  locationId,
+  mode: view = "cargos",
+}: {
+  locationId: string;
+  mode?: "tarifas" | "cargos" | "visitas" | "todo";
+}) {
   const qc = useQueryClient();
   const [amount, setAmount] = useState("80000");
   const [mode, setMode] = useState<"per_day" | "checkinout" | "hourly_range">("per_day");
@@ -1951,8 +1962,13 @@ export function VeterinaryHospTariffsPanel({ locationId }: { locationId: string 
     },
   });
 
+  const showTariffs = view === "tarifas" || view === "todo";
+  const showCharges = view === "cargos" || view === "todo";
+  const showVisits = view === "visitas" || view === "todo";
+
   return (
     <div className="space-y-4">
+      {showTariffs ? (
       <section className="rounded-xl border border-slate-200 bg-white p-4">
         <h2 className="text-sm font-semibold text-slate-900">Tarifas de estadía</h2>
         <div className="mt-3 flex flex-wrap items-end gap-2">
@@ -2001,7 +2017,7 @@ export function VeterinaryHospTariffsPanel({ locationId }: { locationId: string 
           {(tariffsQ.data?.items ?? []).map((t) => (
             <li key={t.id} className="flex items-center justify-between py-2">
               <span>
-                {t.mode} · {t.care_level} · ${t.amount.toLocaleString("es-CO")}
+                {stayTariffLabel(t.mode, t.care_level)} · ${t.amount.toLocaleString("es-CO")}
                 {!t.active ? " (inactiva)" : ""}
               </span>
               {t.active ? (
@@ -2017,7 +2033,9 @@ export function VeterinaryHospTariffsPanel({ locationId }: { locationId: string 
           ))}
         </ul>
       </section>
+      ) : null}
 
+      {showCharges ? (
       <section className="rounded-xl border border-slate-200 bg-white p-4">
         <h2 className="text-sm font-semibold text-slate-900">Cargos pendientes / cobrar</h2>
         <p className="text-xs text-slate-500">
@@ -2067,7 +2085,9 @@ export function VeterinaryHospTariffsPanel({ locationId }: { locationId: string 
           <p className="mt-2 text-sm text-rose-600">{(checkoutMut.error as Error).message}</p>
         ) : null}
       </section>
+      ) : null}
 
+      {showVisits ? (
       <section className="rounded-xl border border-slate-200 bg-white p-4">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-slate-900">Horarios de visita</h2>
@@ -2090,6 +2110,7 @@ export function VeterinaryHospTariffsPanel({ locationId }: { locationId: string 
           <p className="mt-2 text-xs text-slate-500">Sin franjas: las visitas no se restringen.</p>
         ) : null}
       </section>
+      ) : null}
     </div>
   );
 }
