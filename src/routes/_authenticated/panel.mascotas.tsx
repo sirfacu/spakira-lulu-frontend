@@ -51,6 +51,7 @@ import { appointmentShowsChargedPrice, PENDING_SERVICE_PRICE_LABEL } from "@/lib
 import { requirePathAccess } from "@/lib/route-access";
 import { permissionsFor } from "@/lib/roles";
 import { canOpenCarnet } from "@/lib/vet-carnet";
+import { PhotoCropDialog } from "@/components/photo-crop-dialog";
 import { clearMeCache, uploadPhoto, resolveMediaUrl } from "@/lib/api";
 import { petCardAgeText, petDetailLifeText, petToFormFields } from "@/lib/entity-forms";
 import { cn } from "@/lib/utils";
@@ -229,19 +230,24 @@ function Mascotas() {
     list.length,
   ]);
 
-  const onPickPhoto = async (file: File | null | undefined) => {
+  const [photoToCrop, setPhotoToCrop] = useState<File | null>(null);
+
+  const onPickPhoto = (file: File | null | undefined) => {
     if (!file) return;
     if (!file.type.startsWith("image/")) {
       toast.error("Elegí una imagen (JPG, PNG, WEBP o GIF)");
       return;
     }
+    setPhotoToCrop(file);
+  };
+
+  const uploadCropped = async (file: File) => {
     setUploadingPhoto(true);
     try {
       const { url } = await uploadPhoto(file);
       setForm((f) => ({ ...f, photo_url: url }));
+      setPhotoToCrop(null);
       toast.success("Foto lista — guardá la ficha para confirmar");
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "No se pudo subir la foto");
     } finally {
       setUploadingPhoto(false);
     }
@@ -817,6 +823,12 @@ function Mascotas() {
         </DialogContent>
       </Dialog>
 
+      <PhotoCropDialog
+        file={photoToCrop}
+        onCancel={() => setPhotoToCrop(null)}
+        onConfirm={uploadCropped}
+      />
+
       <Dialog open={editing !== null} onOpenChange={(o) => !o && setEditing(null)}>
         <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto rounded-3xl">
           <h2 className="font-display text-xl font-bold text-primary">
@@ -1034,7 +1046,7 @@ function Mascotas() {
                       disabled={uploadingPhoto}
                       onChange={(e) => {
                         const f = e.target.files?.[0];
-                        void onPickPhoto(f);
+                        onPickPhoto(f);
                         e.target.value = "";
                       }}
                     />
