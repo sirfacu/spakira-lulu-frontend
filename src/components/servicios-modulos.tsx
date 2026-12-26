@@ -176,7 +176,7 @@ export function ServiciosModulos({
                   defaultValue={data.cobro.hotel_mode}
                   className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm"
                 >
-                  <option value="recepcion">Cobrar después en recepción</option>
+                  <option value="recepcion">Cobrar después en Ventas</option>
                   <option value="adelantado">Pago adelantado completo</option>
                   <option value="porcentaje">Porcentaje para apartar el sitio</option>
                 </select>

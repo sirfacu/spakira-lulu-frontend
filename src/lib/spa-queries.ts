@@ -358,6 +358,7 @@ export type Sale = {
   /** Comprobante vinculado (cita); null en muchas ventas hotel/mostrador. */
   payment_status?: string | null;
   appointment_paid_at?: string | null;
+  ticket_status?: string | null;
   pet_name?: string | null;
   service_name?: string | null;
   payment_method_label?: string | null;

@@ -200,14 +200,14 @@ describe("roles", () => {
     ).toEqual([]);
     expect(
       veterinarySections({ role: "admin", veterinary_enabled: true }).map((section) => section.id),
-    ).toEqual(["consultas", "ordenes", "hospitalizacion", "cobro", "tarifas", "plantillas"]);
+    ).toEqual(["consultas", "ordenes", "hospitalizacion", "tarifas", "plantillas"]);
     expect(
       veterinarySections({
         role: "colaborador",
         veterinary_enabled: true,
         veterinary_capabilities: ["vet.schedule"],
       }).map((section) => section.id),
-    ).toEqual(["hospitalizacion", "cobro"]);
+    ).toEqual(["hospitalizacion"]);
     expect(
       veterinarySections({
         role: "colaborador",
@@ -257,7 +257,7 @@ describe("roles", () => {
     expect(hotelSections({ role: "admin", hotel_enabled: false })).toEqual([]);
     expect(
       hotelSections({ role: "admin", hotel_enabled: true }).map((s) => s.id),
-    ).toEqual(["ocupacion", "recepcion", "habitaciones", "plantillas"]);
+    ).toEqual(["ocupacion", "habitaciones", "plantillas"]);
     expect(
       hotelSections({ role: "admin", hotel_enabled: true }).find((s) => s.id === "plantillas")
         ?.path,
@@ -268,7 +268,7 @@ describe("roles", () => {
         hotel_enabled: true,
         hotel_capabilities: ["hotel.operate"],
       }).map((s) => s.id),
-    ).toEqual(["ocupacion", "recepcion"]);
+    ).toEqual(["ocupacion"]);
     expect(
       hotelSections({
         role: "colaborador",

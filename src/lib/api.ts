@@ -539,3 +539,8 @@ export async function openSaleEvidence(
   }
   return openPrivateEvidence(`/sales/${encodeURIComponent(saleId)}/payment-evidence`);
 }
+
+/** Comprobante de un ticket de caja. La clave suelta no se pide. */
+export async function openTicketEvidence(ticketId: string): Promise<EvidenceView> {
+  return openPrivateEvidence(`/ventas/tickets/${encodeURIComponent(ticketId)}/payment-evidence`);
+}

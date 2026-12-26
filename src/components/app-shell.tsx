@@ -265,6 +265,12 @@ export function AppShell({
 
   return (
     <div className="spa-canvas min-h-[calc(100svh-var(--env-banner-height,0px))] overflow-x-hidden bg-background">
+      <a
+        href="#contenido-principal"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-[calc(var(--env-banner-height,0px)+0.75rem)] focus:z-50 focus:rounded-xl focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-primary-foreground"
+      >
+        Saltar al contenido
+      </a>
       {open ? (
         <button
           aria-label="Cerrar menú"
@@ -538,7 +544,7 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="min-w-0 px-4 py-6 sm:px-6 sm:py-8">
+        <main id="contenido-principal" tabIndex={-1} className="min-w-0 px-4 py-6 sm:px-6 sm:py-8">
           <div className="mx-auto min-w-0 max-w-[1400px] animate-in fade-in duration-500">{children}</div>
         </main>
       </div>

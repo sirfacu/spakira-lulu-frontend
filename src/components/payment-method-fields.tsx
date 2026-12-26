@@ -75,6 +75,8 @@ type Props = {
   boldContext?: BoldCheckoutContext | null;
   boldChannel?: BoldChannel;
   onBoldChannelChange?: (channel: BoldChannel) => void;
+  /** `false`: sin link por WhatsApp; solo queda el datáfono y no se elige canal. */
+  allowBoldLink?: boolean;
   /** Cuando poll/webhook confirma PAID — p.ej. marcar checkbox pagado. */
   onBoldPaid?: (status: { process_result?: string | null }) => void;
   /** `cobro`: registrar el pago de una cita ya cerrada. */
@@ -97,6 +99,7 @@ export function PaymentMethodFields({
   boldContext,
   boldChannel: boldChannelProp,
   onBoldChannelChange,
+  allowBoldLink = true,
   onBoldPaid,
   purpose = "cierre",
   hideChargeInfo,
@@ -123,7 +126,7 @@ export function PaymentMethodFields({
   const base = typeof baseTotal === "number" ? baseTotal : null;
   const charge = base != null && selected ? paymentChargeBreakdown(base, selected, vat) : null;
   const amountDue = charge?.amountDue ?? null;
-  const showBoldChannels = isBoldPaymentMethod(selected) && Boolean(boldContext);
+  const showBoldChannels = allowBoldLink && isBoldPaymentMethod(selected) && Boolean(boldContext);
   const channel = boldChannelProp ?? localChannel;
 
   const setChannel = (next: BoldChannel) => {

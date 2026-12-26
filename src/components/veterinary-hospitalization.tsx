@@ -478,7 +478,7 @@ export function VeterinaryHospitalization() {
           {lastDischargeBill.charges.length === 0 ? (
             <p className="mt-2 text-sm text-amber-700">
               No se generó ningún cargo. Si la estadía debía cobrarse, revisá que la sede tenga
-              tarifas en Veterinaria → Tarifas internación y cargá el cobro a mano.
+              tarifas en Servicios y agregá el cargo en Ventas.
             </p>
           ) : (
             <p className="mt-3 text-sm font-semibold text-slate-900">
@@ -1878,7 +1878,6 @@ export function VeterinaryHospTariffsPanel({
   const [amount, setAmount] = useState("80000");
   const [mode, setMode] = useState<"per_day" | "checkinout" | "hourly_range">("per_day");
   const [careLevel, setCareLevel] = useState("any");
-  const [paymentMethod, setPaymentMethod] = useState("efectivo");
 
   const tariffsQ = useQuery({
     queryKey: ["vet-tariffs", locationId],
@@ -1943,25 +1942,6 @@ export function VeterinaryHospTariffsPanel({
       await qc.invalidateQueries({ queryKey: ["vet-visit-hours", locationId] });
     },
   });
-  const [selectedCharges, setSelectedCharges] = useState<Record<string, boolean>>({});
-  const checkoutMut = useMutation({
-    mutationFn: () =>
-      api("/veterinary/checkout", {
-        method: "POST",
-        body: {
-          location_id: locationId,
-          payment_method: paymentMethod,
-          charge_ids: Object.entries(selectedCharges)
-            .filter(([, v]) => v)
-            .map(([k]) => k),
-        },
-      }),
-    onSuccess: async () => {
-      setSelectedCharges({});
-      await qc.invalidateQueries({ queryKey: ["vet-charges-pendiente", locationId] });
-    },
-  });
-
   const showTariffs = view === "tarifas" || view === "todo";
   const showCharges = view === "cargos" || view === "todo";
   const showVisits = view === "visitas" || view === "todo";
@@ -2037,33 +2017,18 @@ export function VeterinaryHospTariffsPanel({
 
       {showCharges ? (
       <section className="rounded-xl border border-slate-200 bg-white p-4">
-        <h2 className="text-sm font-semibold text-slate-900">Cargos pendientes / cobrar</h2>
+        <h2 className="text-sm font-semibold text-slate-900">Cargos pendientes</h2>
         <p className="text-xs text-slate-500">
-          Cargos pendientes de internación, consulta y examen. El cobro de recepción está en Cobro.
+          Cargos pendientes de internación, consulta y examen. El cobro de recepción está en{" "}
+          <Link to="/panel/ventas" className="underline">
+            Ventas
+          </Link>
+          .
         </p>
-        <label className="mt-2 block text-xs text-slate-600">
-          Medio
-          <input
-            className="mt-1 w-40 rounded-md border border-slate-200 px-2 py-1.5 text-sm"
-            value={paymentMethod}
-            onChange={(e) => setPaymentMethod(e.target.value)}
-          />
-        </label>
         <ul className="mt-3 divide-y divide-slate-100 text-sm">
           {(chargesQ.data?.items ?? []).map((c) => (
-            <li key={c.id} className="flex items-center gap-2 py-2">
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={Boolean(selectedCharges[c.id])}
-                  onChange={(e) =>
-                    setSelectedCharges((prev) => ({ ...prev, [c.id]: e.target.checked }))
-                  }
-                />
-                <span>
-                  {c.pet_name} · {c.description} · ${c.amount.toLocaleString("es-CO")}
-                </span>
-              </label>
+            <li key={c.id} className="py-2">
+              {c.pet_name} · {c.description} · ${c.amount.toLocaleString("es-CO")}
             </li>
           ))}
         </ul>
@@ -2073,20 +2038,6 @@ export function VeterinaryHospTariffsPanel({
           </p>
         ) : (chargesQ.data?.items ?? []).length === 0 ? (
           <p className="mt-2 text-sm text-slate-500">Sin cargos pendientes.</p>
-        ) : (
-          <button
-            type="button"
-            className="mt-2 rounded-md bg-[var(--kira-primary,#7c3aed)] px-3 py-1.5 text-sm text-white disabled:opacity-50"
-            disabled={checkoutMut.isPending}
-            onClick={() => checkoutMut.mutate()}
-          >
-            Cobrar seleccionados
-          </button>
-        )}
-        {checkoutMut.isError ? (
-          <p className="mt-2 text-sm text-rose-600" role="alert">
-            {(checkoutMut.error as Error).message}
-          </p>
         ) : null}
       </section>
       ) : null}

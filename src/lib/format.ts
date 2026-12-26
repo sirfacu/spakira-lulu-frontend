@@ -144,9 +144,17 @@ export function salePaymentMeta(s: {
   payment_status?: string | null;
   appointment_paid_at?: string | Date | null;
   payment_evidence_url?: string | null;
+  ticket_status?: string | null;
 }) {
   const method = (s.payment_method || "").toLowerCase();
   const inv = (s.payment_status || "").toLowerCase();
+  if ((s.ticket_status || "").toLowerCase() === "pendiente_validacion") {
+    return {
+      label: "Por validar",
+      hint: "Hay comprobante; falta validar el cobro.",
+      className: "bg-sky/25 text-sky-foreground border-sky/40",
+    };
+  }
   if (method === "pendiente" || inv === "pendiente") {
     if (s.payment_evidence_url) {
       return {

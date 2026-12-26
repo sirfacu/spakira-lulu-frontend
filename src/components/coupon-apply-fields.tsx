@@ -113,6 +113,8 @@ export function CouponApplyFields({
       </p>
       <div className="flex gap-2">
         <Input
+          id="venta-cupon"
+          aria-label="Código de cupón"
           className="h-10 rounded-xl uppercase"
           placeholder="Código"
           value={code}
@@ -129,6 +131,8 @@ export function CouponApplyFields({
         </Button>
       </div>
       <Input
+        id="venta-cupon-buscar"
+        aria-label="Buscar cupón"
         className="h-9 rounded-xl"
         placeholder="Buscar cupón (mín. 3 letras)…"
         value={search}

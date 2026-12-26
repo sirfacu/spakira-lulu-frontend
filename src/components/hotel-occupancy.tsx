@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react"; // useEffect: NewReservationDialog sync draft
-import { Link } from "@tanstack/react-router";
+import { Link, useRouteContext } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { api, resolveMediaUrl } from "@/lib/api";
+import { canAccessPath } from "@/lib/roles";
 import { getLocations } from "@/lib/spa-queries";
 import { hotelCellOwnerLine, hotelCellPetLine, hotelCellPetsLine } from "@/lib/hotel-occupancy-label";
 import { AppShell } from "@/components/app-shell";
@@ -643,6 +644,8 @@ type CheckoutResult = {
 };
 
 export function HotelOccupancy() {
+  const { user } = useRouteContext({ from: "/_authenticated" });
+  const canVentas = canAccessPath(user?.role, "/panel/ventas", user?.modules);
   const qc = useQueryClient();
   const today = ymd(new Date());
   const [anchor, setAnchor] = useState(() => startOfWeekMonday(new Date()));
@@ -1163,7 +1166,7 @@ export function HotelOccupancy() {
                             onClick={() => {
                               if (
                                 !window.confirm(
-                                  `¿Registrar el egreso de ${petLabel}? Se cierra la estadía hoy y se genera la venta del folio (según las fechas reservadas) para cobrar en Recepción. No se deshace desde acá.`,
+                                  `¿Registrar el egreso de ${petLabel}? Se cierra la estadía hoy y se genera la venta del folio (según las fechas reservadas) para cobrar en Ventas. No se deshace desde acá.`,
                                 )
                               ) {
                                 return;
@@ -1192,11 +1195,17 @@ export function HotelOccupancy() {
               })
             )}
             <p className="text-xs text-muted-foreground">
-              Cobro en{" "}
-              <Link to="/panel/hotel/recepcion" className="underline underline-offset-2">
-                Recepción
-              </Link>
-              .
+              {canVentas ? (
+                <>
+                  Cobro en{" "}
+                  <Link to="/panel/ventas" className="underline underline-offset-2">
+                    Ventas
+                  </Link>
+                  .
+                </>
+              ) : (
+                "El cobro lo hace quien tiene Ventas."
+              )}
             </p>
           </aside>
         </div>
@@ -1331,13 +1340,17 @@ export function HotelOccupancy() {
                 </span>
               </p>
               <p className="text-xs text-muted-foreground">
-                Venta hotel pendiente de cobro (módulo Hotel). Seguí en Recepción: mostrador,
+                Venta hotel pendiente de cobro (módulo Hotel). Seguí en Ventas: mostrador,
                 Bold o comprobante + validación.
               </p>
               <div className="flex flex-wrap gap-2">
-                <Button asChild type="button" className="rounded-xl">
-                  <Link to="/panel/hotel/recepcion">Ir a Recepción</Link>
-                </Button>
+                {canVentas ? (
+                  <Button asChild type="button" className="rounded-xl">
+                    <Link to="/panel/ventas">Ir a Ventas</Link>
+                  </Button>
+                ) : (
+                  <p className="text-xs text-muted-foreground">El cobro lo hace quien tiene Ventas.</p>
+                )}
                 <Button
                   type="button"
                   variant="outline"
