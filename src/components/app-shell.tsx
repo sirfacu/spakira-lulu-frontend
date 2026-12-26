@@ -577,6 +577,12 @@ export function AppShell({
                                 n.kind === "reschedule_result"
                               ) {
                                 navigate({ to: "/panel/agenda" });
+                              } else if (n.kind === "hotel_request") {
+                                navigate({ to: "/panel/hotel" });
+                              } else if (n.kind === "hotel_plan_request") {
+                                navigate({ to: "/panel/ventas" });
+                              } else if (n.kind === "hotel_request_result") {
+                                navigate({ to: "/panel/precios" });
                               }
                             }}
                           >

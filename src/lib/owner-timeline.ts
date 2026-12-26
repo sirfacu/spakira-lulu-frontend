@@ -141,6 +141,7 @@ export function hotelStatusLabel(status: string, stayStatus?: string | null): st
   if (stayStatus === "in_house") return "En el hotel";
   if (status === "checked_out" || stayStatus === "checked_out") return "Finalizada";
   if (status === "confirmed") return "Confirmada";
+  if (status === "pending") return "Esperando confirmación";
   return status || "—";
 }
 

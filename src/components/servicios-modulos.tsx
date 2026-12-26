@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api, resolveMediaUrl } from "@/lib/api";
+import { clientRequestStatus } from "@/lib/hotel-requests";
 import { cop } from "@/lib/format";
 import { getLocations } from "@/lib/spa-queries";
 import { Button } from "@/components/ui/button";
@@ -26,6 +27,7 @@ type PendingItem = {
   amount: number;
   starts_on?: string | null;
   starts_at?: string | null;
+  confirmed?: boolean;
 };
 
 type CatalogPayload = {
@@ -89,8 +91,12 @@ export function ServiciosModulos({
   const request = useMutation({
     mutationFn: (body: Record<string, unknown>) =>
       api("/servicios/solicitudes", { method: "POST", body }),
-    onSuccess: async () => {
-      toast.success("¡Listo! Tu lugar quedó guardado. Pagás en recepción.");
+    onSuccess: async (_data, body) => {
+      toast.success(
+        body["kind"] === "hotel_plan"
+          ? "Recibimos tu pedido. Acercate a recepción para revisarlo y pagarlo."
+          : "Recibimos tu pedido. Te avisamos cuando recepción lo confirme.",
+      );
       await refresh();
     },
     onError: (error: Error) => toast.error(error.message),
@@ -135,9 +141,9 @@ export function ServiciosModulos({
     <div className="mt-8 space-y-6">
       {isCliente && pending.length ? (
         <section className="card-soft p-5">
-          <h2 className="font-display text-xl font-bold text-primary">Ya tenés tu lugar</h2>
+          <h2 className="font-display text-xl font-bold text-primary">Tus pedidos</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Pagás en recepción. ¿Cambiaron los planes? Podés cancelar acá.
+            Recepción revisa cada pedido y te avisa. Esperá la confirmación antes de venir.
           </p>
           <ul className="mt-3 grid gap-2">
             {pending.map((item) => (
@@ -151,10 +157,13 @@ export function ServiciosModulos({
                     <span className="block text-muted-foreground">{pendingWhen(item)}</span>
                   ) : null}
                   <span className="block">{cop(item.amount)}</span>
+                  <span className="block font-medium text-primary">{clientRequestStatus(item)}</span>
                 </span>
-                <Button type="button" variant="outline" onClick={() => cancel.mutate(item.id)}>
-                  Cancelar
-                </Button>
+                {item.confirmed ? null : (
+                  <Button type="button" variant="outline" onClick={() => cancel.mutate(item.id)}>
+                    Cancelar
+                  </Button>
+                )}
               </li>
             ))}
           </ul>

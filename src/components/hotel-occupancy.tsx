@@ -8,6 +8,7 @@ import { canAccessPath } from "@/lib/roles";
 import { getLocations } from "@/lib/spa-queries";
 import { hotelCellOwnerLine, hotelCellPetLine, hotelCellPetsLine } from "@/lib/hotel-occupancy-label";
 import { AppShell } from "@/components/app-shell";
+import { HotelRequests } from "@/components/hotel-requests";
 import { Empty } from "@/components/ui-kit";
 import { Button } from "@/components/ui/button";
 import { periodChargePreview, planOptionLabel, type PlanProduct } from "@/lib/hotel-plans";
@@ -38,6 +39,7 @@ type OccupancyCell = {
   owner_id?: string | null;
   stay_id?: string | null;
   stay_status?: string | null;
+  status?: string;
   pet_photo_url?: string | null;
 };
 
@@ -897,6 +899,8 @@ export function HotelOccupancy() {
         </Button>
       </div>
 
+      <HotelRequests locationId={activeLocation} />
+
       {errorMsg ? (
         <p className="mb-3 text-sm text-destructive" role="alert">
           {errorMsg}
@@ -1025,6 +1029,9 @@ export function HotelOccupancy() {
                                         </p>
                                       ) : null}
                                       <p className="truncate text-[13px] font-bold">{pet}</p>
+                                      {entry.status === "pending" ? (
+                                        <p className="text-[10px] font-medium">Por confirmar</p>
+                                      ) : null}
                                     </div>
                                   </div>
                                 );
@@ -1078,7 +1085,8 @@ export function HotelOccupancy() {
               todayGuests.map((guest) => {
                 const { cell, spaceName } = guest;
                 const inHouse = Boolean(cell.stay_id) && cell.stay_status === "in_house";
-                const canEnter = Boolean(cell.reservation_id) && !cell.stay_id;
+                const toConfirm = cell.status === "pending";
+                const canEnter = Boolean(cell.reservation_id) && !cell.stay_id && !toConfirm;
                 const photo = cell.pet_photo_url ? resolveMediaUrl(cell.pet_photo_url) : null;
                 const petLabel = cell.pet_name || "Mascota";
                 return (
@@ -1103,7 +1111,13 @@ export function HotelOccupancy() {
                         </p>
                         <p className="text-xs text-muted-foreground">
                           {spaceName} · {cell.kind === "daycare" ? "Colegio" : "Noche"}
-                          {inHouse ? " · En casa" : canEnter ? " · Por ingresar" : ""}
+                          {inHouse
+                            ? " · En casa"
+                            : toConfirm
+                              ? " · Por confirmar"
+                              : canEnter
+                                ? " · Por ingresar"
+                                : ""}
                         </p>
                       </div>
                     </div>
