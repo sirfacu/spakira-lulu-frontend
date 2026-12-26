@@ -45,6 +45,7 @@ import {
 import { markNotificationsRead, notificationsQuery, getBusinessSettings } from "@/lib/spa-queries";
 import { initials, shortDate, time } from "@/lib/format";
 import { EmacCredit } from "@/components/emac-credit";
+import { PwaInstallItem } from "@/components/pwa-install-item";
 import { applyPanelNavOrder } from "@/lib/panel-nav-order";
 import { OWNER_TIMELINE_PATH, showOwnerTimelineNav } from "@/lib/owner-timeline";
 import { AYUDA_PATH } from "@/lib/help-flujos";
@@ -423,6 +424,7 @@ export function AppShell({
             </Link>
           </div>
         ) : null}
+        <PwaInstallItem />
 
         <div className="paw-pattern m-3 overflow-hidden rounded-2xl bg-blush/60 p-4">
           <div className="relative">

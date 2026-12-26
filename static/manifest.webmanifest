@@ -1,0 +1,17 @@
+{
+  "id": "/panel",
+  "name": "Spa Kira",
+  "short_name": "Spa Kira",
+  "description": "Agenda, mascotas y servicios de Spa Kira.",
+  "lang": "es-CO",
+  "start_url": "/panel",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fcdbe3",
+  "theme_color": "#b0427e",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

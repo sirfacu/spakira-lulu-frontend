@@ -21,6 +21,7 @@ import { BrandThemeApplier } from "@/components/brand-theme-applier";
 import { ThemePreviewBar } from "@/components/theme-preview-bar";
 import { THEME_BOOT_SCRIPT } from "@/lib/brand-themes";
 import { installLocalClientLogging, logError } from "@/lib/local-client-logging";
+import { listenForInstall } from "@/lib/pwa-install";
 
 function NotFoundComponent() {
   // Sesión viva + ruta desconocida → panel (evita “login ok → marketing home”).
@@ -107,6 +108,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "author", content: "Spa Kira" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
+      { name: "theme-color", content: "#b0427e" },
+      { name: "apple-mobile-web-app-title", content: "Spa Kira" },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
@@ -120,6 +123,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "icon", type: "image/png", sizes: "32x32", href: "/icons/favicon-32.png?v=2" },
       { rel: "icon", type: "image/png", sizes: "48x48", href: "/icons/favicon-48.png?v=2" },
       { rel: "apple-touch-icon", sizes: "180x180", href: "/icons/apple-touch-icon.png?v=2" },
+      { rel: "manifest", href: "/manifest.webmanifest" },
     ],
   }),
   shellComponent: RootShell,
@@ -148,6 +152,7 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   useEffect(() => {
     installLocalClientLogging();
+    return listenForInstall();
   }, []);
 
   return (
