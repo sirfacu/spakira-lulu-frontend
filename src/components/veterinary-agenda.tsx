@@ -299,7 +299,7 @@ export function VeterinaryWeek({
       </div>
       {openForm ? (
         <form
-          className="card-soft mt-6 grid gap-4 p-5 sm:grid-cols-2"
+          className="card-soft mt-6 grid scroll-mt-32 gap-4 p-5 sm:grid-cols-2"
           onSubmit={(event) => {
             event.preventDefault();
             if (!petId || !serviceId || !vetId || !when) {

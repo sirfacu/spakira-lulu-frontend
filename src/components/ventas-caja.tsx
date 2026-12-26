@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Trash2 } from "lucide-react";
+import { ChevronRight, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,6 +18,7 @@ import { CouponApplyFields } from "@/components/coupon-apply-fields";
 import { PaymentMethodFields } from "@/components/payment-method-fields";
 import { ApiError, api, openTicketEvidence, resolveMediaUrl, uploadSaleEvidence } from "@/lib/api";
 import { cop } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { formatCopInput, parseCopInput } from "@/lib/cop-input";
 import { loadErrorMessage } from "@/lib/load-error";
 import { TECH_SERVICES_LABEL } from "@/lib/payment-fee";
@@ -94,6 +95,69 @@ type PendingTicket = {
   pet_names?: string | null;
 };
 
+function PendingRow({
+  item,
+  opensPet,
+  picked,
+  onClick,
+}: {
+  item: PendingItem;
+  opensPet: boolean;
+  picked: boolean;
+  onClick: () => void;
+}) {
+  const name = item.pet_name || "Sin mascota";
+  // La descripción llega como «Mascota · Concepto» y el nombre ya está en la fila.
+  const concept =
+    item.pet_name && item.description.startsWith(`${item.pet_name} · `)
+      ? item.description.slice(item.pet_name.length + 3)
+      : item.description;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={opensPet ? undefined : picked}
+      className={cn(
+        "flex min-w-0 flex-1 items-center gap-3 rounded-2xl border-2 p-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        picked
+          ? "border-primary bg-primary/10"
+          : "border-transparent bg-secondary/60 hover:border-primary/30",
+      )}
+    >
+      {item.photo_url ? (
+        <img
+          src={resolveMediaUrl(item.photo_url)}
+          alt=""
+          width={44}
+          height={44}
+          className="h-11 w-11 shrink-0 rounded-full object-cover"
+        />
+      ) : (
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-secondary text-xs">
+          {name.slice(0, 1)}
+        </span>
+      )}
+      <span className="min-w-0 flex-1">
+        <strong className="block truncate">{name}</strong>
+        {item.owner_name ? (
+          <span className="block truncate text-sm text-muted-foreground">
+            Dueño: {item.owner_name}
+          </span>
+        ) : null}
+        <span className="block text-sm">{concept}</span>
+        <span className="text-xs text-muted-foreground">
+          {MODULE_LABEL[item.module] || item.module}
+          {picked ? " · Se cobra ahora" : ""}
+        </span>
+      </span>
+      <span className="shrink-0 text-sm font-semibold">{cop(item.amount)}</span>
+      {opensPet ? (
+        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+      ) : null}
+    </button>
+  );
+}
+
 export function VentasCaja({
   user,
   locationId,
@@ -166,7 +230,23 @@ export function VentasCaja({
       );
     },
   });
+  // Un dueño puede pagar por varias mascotas a la vez: sus otros cargos se ofrecen aparte.
+  const ownerPendingQ = useQuery({
+    queryKey: ["ventas-pending", locationId, "owner", ownerId],
+    enabled: Boolean(locationId && petId && ownerId),
+    queryFn: () =>
+      api<{ items: PendingItem[] }>(
+        `/ventas/pending?${new URLSearchParams({
+          location_id: locationId,
+          owner_id: ownerId,
+          page_size: String(PAGE_SIZE),
+        }).toString()}`,
+      ),
+  });
   const items = pendingQ.data?.items ?? [];
+  const otherPetItems = petId
+    ? (ownerPendingQ.data?.items ?? []).filter((item) => item.pet_id && item.pet_id !== petId)
+    : [];
   const pendingTotal = pendingQ.data?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(pendingTotal / PAGE_SIZE));
   const chosen = Object.values(picked);
@@ -203,11 +283,57 @@ export function VentasCaja({
   );
   const showHits = q.trim().length >= 3 && !petId;
 
+  // Cargo tocado en la lista general: queda incluido al cargar la mascota.
+  const preselectRef = useRef<PendingItem | null>(null);
+  const topRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    setPicked({});
+    const first = preselectRef.current;
+    preselectRef.current = null;
+    setPicked(first ? { [`${first.kind}:${first.id}`]: first } : {});
     setPage(1);
     setPromo(null);
   }, [ownerId, petId, locationId]);
+
+  const selectPet = (hit: SearchHit) => {
+    setOwnerId(hit.owner_id ?? "");
+    setPetId(hit.pet_id);
+    setSelectedPetName(hit.pet_name);
+    setSelectedOwnerName(hit.owner_name);
+    setSelectedPhoto(hit.photo_url);
+    setConcept("");
+    setConceptQ("");
+    setQ("");
+    setPromo(null);
+    setLive(`Pendientes de ${hit.pet_name}, dueño ${hit.owner_name}.`);
+  };
+
+  const togglePicked = (item: PendingItem) => {
+    const key = `${item.kind}:${item.id}`;
+    setPicked((prev) => {
+      if (!prev[key]) return { ...prev, [key]: item };
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
+
+  /** En la lista general, tocar un cargo elige su mascota; con la mascota elegida, lo suma o lo saca. */
+  const onPendingClick = (item: PendingItem) => {
+    if (petId || !item.pet_id) {
+      togglePicked(item);
+      return;
+    }
+    preselectRef.current = item;
+    selectPet({
+      pet_id: item.pet_id,
+      pet_name: item.pet_name || "Mascota",
+      photo_url: item.photo_url,
+      owner_id: item.owner_id,
+      owner_name: item.owner_name || "sin registrar",
+    });
+    // La lista puede ser larga: se vuelve arriba, donde queda la mascota elegida.
+    topRef.current?.scrollIntoView({ block: "start" });
+  };
 
   useEffect(() => {
     setPromo(null);
@@ -323,8 +449,8 @@ export function VentasCaja({
     mutationFn: (ticketId: string) =>
       api(`/ventas/tickets/${encodeURIComponent(ticketId)}/validate`, { method: "POST" }),
     onSuccess: async () => {
-      setLive("Cobro validado.");
-      toast.success("Cobro validado");
+      setLive("Pago confirmado.");
+      toast.success("Pago confirmado");
       await qc.invalidateQueries({ queryKey: ["ventas-pending-validation"] });
       await qc.invalidateQueries({ queryKey: ["sales"] });
     },
@@ -405,7 +531,7 @@ export function VentasCaja({
 
   const hits = searchQ.data?.items ?? [];
   const hint = useMemo(() => {
-    if (petId) return `Cola de ${selectedPetName}, dueño ${selectedOwnerName}.`;
+    if (petId) return `Pendientes de ${selectedPetName}, dueño ${selectedOwnerName}.`;
     if (q.trim().length < 3)
       return "Escribí al menos 3 letras del nombre de la mascota o del dueño.";
     if (searchQ.isPending) return "Buscando.";
@@ -425,7 +551,7 @@ export function VentasCaja({
 
   return (
     <div className="space-y-4">
-      <div>
+      <div ref={topRef} className="scroll-mt-32">
         <Label htmlFor="ventas-buscar">Buscar mascota o dueño</Label>
         <Input
           id="ventas-buscar"
@@ -464,18 +590,7 @@ export function VentasCaja({
                 <button
                   type="button"
                   className="flex w-full items-center gap-3 rounded-2xl bg-secondary/60 p-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  onClick={() => {
-                    setOwnerId(hit.owner_id ?? "");
-                    setPetId(hit.pet_id);
-                    setSelectedPetName(hit.pet_name);
-                    setSelectedOwnerName(hit.owner_name);
-                    setSelectedPhoto(hit.photo_url);
-                    setConcept("");
-                    setConceptQ("");
-                    setQ("");
-                    setPromo(null);
-                    setLive(`Cola de ${hit.pet_name}, dueño ${hit.owner_name}.`);
-                  }}
+                  onClick={() => selectPet(hit)}
                 >
                   {hit.photo_url ? (
                     <img
@@ -547,7 +662,11 @@ export function VentasCaja({
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="card-soft space-y-3 p-5">
           <h2 className="font-display text-lg font-semibold text-primary">Descripción</h2>
-          <p className="text-sm text-muted-foreground">Cargos pendientes de cobro.</p>
+          <p className="text-sm text-muted-foreground">
+            {petId
+              ? "Tocá los cargos que se cobran ahora."
+              : "Tocá un pendiente para cargar la mascota y cobrarlo."}
+          </p>
           {pendingQ.isError ? (
             <Empty message={loadErrorMessage(pendingQ.error)} />
           ) : pendingQ.isPending ? (
@@ -558,36 +677,18 @@ export function VentasCaja({
             <ul className="grid gap-3">
               {items.map((item) => {
                 const key = `${item.kind}:${item.id}`;
-                const inputId = `pend-${key}`;
                 const amountText = amounts[item.id] ?? formatCopInput(item.amount);
                 const amountValue = parseCopInput(amountText);
                 return (
-                  <li key={key} className="rounded-2xl bg-secondary/60 p-3">
-                    <div className="flex items-start gap-3">
-                      <input
-                        id={inputId}
-                        type="checkbox"
-                        className="mt-1 h-6 w-6"
-                        checked={Boolean(picked[key])}
-                        onChange={(event) => {
-                          const on = event.target.checked;
-                          setPicked((prev) => {
-                            if (!on) {
-                              const next = { ...prev };
-                              delete next[key];
-                              return next;
-                            }
-                            return { ...prev, [key]: item };
-                          });
-                        }}
+                  <li key={key}>
+                    <div className="flex items-center gap-1">
+                      <PendingRow
+                        item={item}
+                        opensPet={!petId && Boolean(item.pet_id)}
+                        picked={Boolean(picked[key])}
+                        onClick={() => onPendingClick(item)}
                       />
-                      <label htmlFor={inputId} className="min-w-0 flex-1 text-sm">
-                        <span className="mr-2 rounded-full bg-background px-2 py-0.5 text-xs">
-                          {MODULE_LABEL[item.module] || item.module}
-                        </span>
-                        {item.description} · {cop(item.amount)}
-                      </label>
-                      {item.can_void ? (
+                      {item.can_void && (petId || !item.pet_id) ? (
                         <Button
                           type="button"
                           variant="ghost"
@@ -600,9 +701,9 @@ export function VentasCaja({
                         </Button>
                       ) : null}
                     </div>
-                    {isAdmin && item.can_edit_amount ? (
-                      <div className="mt-2 flex items-end gap-2 pl-9">
-                        <div className="flex-1">
+                    {isAdmin && item.can_edit_amount && (petId || !item.pet_id) ? (
+                      <div className="mt-2 flex flex-wrap items-end gap-2 px-1">
+                        <div className="min-w-40 flex-1">
                           <Label htmlFor={`valor-${item.id}`}>Valor de {item.description}</Label>
                           <Input
                             id={`valor-${item.id}`}
@@ -646,6 +747,28 @@ export function VentasCaja({
               })}
             </ul>
           )}
+          {otherPetItems.length ? (
+            <div className="space-y-2">
+              <h3 className="text-sm font-semibold text-foreground">
+                Otras mascotas de {selectedOwnerName}
+              </h3>
+              <ul className="grid gap-3">
+                {otherPetItems.map((item) => {
+                  const key = `${item.kind}:${item.id}`;
+                  return (
+                    <li key={key} className="flex">
+                      <PendingRow
+                        item={item}
+                        opensPet={false}
+                        picked={Boolean(picked[key])}
+                        onClick={() => togglePicked(item)}
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : null}
           <button
             type="button"
             className="flex min-h-16 w-full items-center justify-center rounded-2xl border-2 border-dashed border-primary text-3xl text-primary disabled:cursor-not-allowed disabled:opacity-45"
@@ -816,18 +939,19 @@ export function VentasCaja({
 
       <section className="card-soft mt-4 space-y-3 p-5" aria-labelledby="ventas-validar-title">
         <h2 id="ventas-validar-title" className="font-display text-lg font-semibold text-primary">
-          Comprobantes por validar
+          Pagos por confirmar
         </h2>
         <p className="text-sm text-muted-foreground">
-          Transferencia, Nequi y otros medios con comprobante quedan acá hasta confirmar el ingreso.
+          Son pagos por Nequi, transferencia u otro medio que enviaron comprobante. Cuando veas el
+          dinero en la cuenta, confirmalos.
         </p>
         {validationQ.isError ? (
           <Empty message={loadErrorMessage(validationQ.error)} />
         ) : validationQ.isLoading ? (
-          <p className="text-sm text-muted-foreground">Cargando comprobantes.</p>
+          <p className="text-sm text-muted-foreground">Cargando pagos.</p>
         ) : (validationQ.data?.items ?? []).length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            No hay comprobantes pendientes en esta sede.
+            Todo al día: no hay pagos por confirmar en esta sede.
           </p>
         ) : (
           <ul className="space-y-2">
@@ -862,7 +986,7 @@ export function VentasCaja({
                   disabled={validateMut.isPending}
                   onClick={() => validateMut.mutate(ticket.id)}
                 >
-                  Validar y cerrar cobro
+                  Confirmar pago
                 </Button>
               </li>
             ))}

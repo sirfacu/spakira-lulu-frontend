@@ -917,7 +917,7 @@ export function HotelOccupancy() {
             <table className="min-w-[720px] w-full border-collapse text-sm">
               <thead>
                 <tr className="border-b bg-muted/40 text-left text-muted-foreground">
-                  <th scope="col" className="sticky left-0 z-[1] bg-muted/40 px-3 py-2 font-semibold">
+                  <th scope="col" className="sticky left-0 z-[1] bg-[color-mix(in_oklab,var(--muted)_40%,var(--card))] px-3 py-2 font-semibold shadow-[1px_0_0_var(--border)]">
                     Habitación
                   </th>
                   {data.days.map((d, i) => {
@@ -942,7 +942,7 @@ export function HotelOccupancy() {
                   <tr key={space.id} className="border-b last:border-0">
                     <th
                       scope="row"
-                      className="sticky left-0 z-[1] bg-card px-3 py-2 text-left font-semibold"
+                      className="sticky left-0 z-[1] bg-card px-3 py-2 text-left font-semibold shadow-[1px_0_0_var(--border)]"
                     >
                       {space.name}
                       <span className="mt-0.5 block text-xs font-normal text-muted-foreground">

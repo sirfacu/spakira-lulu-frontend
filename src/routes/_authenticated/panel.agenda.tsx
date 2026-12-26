@@ -1410,7 +1410,7 @@ function StaffAgenda() {
       {showingVet ? (
         <VeterinaryWeek anchor={anchor} query={q} createRequest={vetCreate} />
       ) : (
-      <div className="mt-6 overflow-x-auto pb-1">
+      <div className="relative mt-6 overflow-x-auto pb-1">
         <div className="grid min-w-[84rem] grid-cols-7 gap-3">
         {days.map((d) => {
           const key = dayKey(d);
@@ -1701,7 +1701,7 @@ function StaffAgenda() {
       )}
 
       {openForm && !showingVet ? (
-        <div ref={altaRef} id="agenda-alta" className="card-soft mt-6 p-5">
+        <div ref={altaRef} id="agenda-alta" className="card-soft mt-6 scroll-mt-32 p-5">
           <h3 className="font-display text-lg font-bold text-primary">Nueva cita</h3>
           <p className="mt-1 text-sm text-muted-foreground">
             {perms.isCliente

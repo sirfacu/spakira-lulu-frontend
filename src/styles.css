@@ -385,6 +385,11 @@ html:has([data-env-banner]) {
   h3 {
     letter-spacing: -0.015em;
   }
+
+  /* Un texto largo no debe ensanchar la columna: los campos se salían de la pantalla del celular. */
+  .grid > * {
+    min-width: 0;
+  }
 }
 
 /* Debe ir en utilities para ganar a Tailwind (cursor-pointer → pointer).
