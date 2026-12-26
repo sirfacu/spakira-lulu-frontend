@@ -29,7 +29,7 @@ const MONTHS_ES = [
 ];
 
 export function formatLegalDate(iso?: string | null): string {
-  if (!iso) return "26 de agosto de 2026";
+  if (!iso) return "la fecha indicada en el negocio";
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso.trim());
   if (!m) return iso;
   const day = Number(m[3]);
@@ -94,8 +94,8 @@ export function LegalLayout({
   children: ReactNode;
   biz?: PublicBusinessSettings | null | undefined;
 }) {
-  const trade = biz?.trade_name?.trim() || "Spa Kira";
-  const place = biz?.address?.trim() || "Bogotá, Colombia";
+  const trade = biz?.trade_name?.trim() || "este negocio";
+  const place = biz?.address?.trim() || "Colombia";
   const logo = biz?.logo_url?.trim() || LOGO_SRC;
   const since = formatLegalDate(biz?.legal_effective_from);
   const showPdf = !!(pdfHref && pdfHref.trim());
@@ -144,10 +144,9 @@ export function LegalLayout({
             {trade} · {place}
           </p>
           <h1 className="font-display mt-2 text-3xl font-bold text-foreground">{title}</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Vigente desde el {since}. Documento operativo del sitio y de OAuth; no
-            sustituye asesoría de un abogado.
-          </p>
+          {biz?.legal_effective_from ? (
+            <p className="mt-2 text-sm text-muted-foreground">Vigente desde el {since}.</p>
+          ) : null}
           <div className="prose prose-sm mt-8 max-w-none text-foreground prose-headings:font-display prose-a:text-primary">
             {children}
           </div>

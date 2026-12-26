@@ -2,6 +2,7 @@ import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import { api, ApiError, getApiBase, getToken } from "@/lib/api";
 import type { IdentityStyles } from "@/lib/identity-styles";
 import type { HomeHero } from "@/lib/home-hero";
+import type { MarkPaidInput, MarkPaidResult, PaymentPreview } from "@/lib/register-payment";
 
 export type Owner = {
   id: string;
@@ -59,6 +60,7 @@ export type Pet = {
   sort_order?: number;
   owners?: Owner | null;
   owners_list?: PetOwnerLink[];
+  has_history?: boolean;
 };
 
 export type Breed = {
@@ -95,6 +97,7 @@ export type PetHistoryItem = {
   quantity?: number;
   unit_price?: number;
   invoice_number?: string | null;
+  paid_at?: string | null;
 };
 
 export type Staff = {
@@ -117,6 +120,7 @@ export type Staff = {
   hired_at?: string | null;
   skills?: string[];
   user_id?: string | null;
+  attends_spa?: boolean;
   location_ids?: string[];
   home_location_id?: string | null;
 };
@@ -206,6 +210,7 @@ export type Service = {
   duration_min: number;
   image_url: string | null;
   is_public: boolean;
+  enabled?: boolean;
   is_addon?: boolean;
   sort_order: number;
   publish_at?: string | null;
@@ -216,6 +221,7 @@ export type Service = {
   client_inclusion_note?: string | null;
   uses_medicated?: boolean;
   uses_colorimetry?: boolean;
+  category?: "spa" | "veterinary" | string;
 };
 
 export type ServiceActivityCatalogItem = {
@@ -270,6 +276,8 @@ export type InventoryItem = {
   id: string;
   name: string;
   category: string | null;
+  module?: string | null;
+  dispense_mode?: string | null;
   sku?: string | null;
   barcode?: string | null;
   photo_url: string | null;
@@ -347,12 +355,23 @@ export type Sale = {
   appointment_id?: string | null;
   invoice_id?: string | null;
   invoice_number?: string | null;
+  /** Comprobante vinculado (cita); null en muchas ventas hotel/mostrador. */
+  payment_status?: string | null;
+  appointment_paid_at?: string | null;
+  ticket_status?: string | null;
+  /** Concepto agregado y cobrado en la caja; ausente en citas y ventas sueltas. */
+  concept?: string | null;
   pet_name?: string | null;
   service_name?: string | null;
   payment_method_label?: string | null;
   payment_evidence_url?: string | null;
   payment_commission?: number;
+  discount?: number | string | null;
   payment_client_surcharge?: number;
+  /** IVA congelado en la venta; 0 si se cobró sin IVA. */
+  vat_amount?: number | string | null;
+  vat_rate?: number | string | null;
+  prices_include_vat?: boolean | null;
   owners?: Owner | null;
   staff?: Staff | null;
 };
@@ -391,6 +410,7 @@ export type AppUser = {
   modules?: string[];
   modules_custom?: boolean;
   modules_inherited?: string[];
+  veterinary_capabilities?: string[];
   location_ids?: string[];
   locations_all?: boolean;
 };
@@ -475,8 +495,7 @@ export async function getStaffSkillCatalog() {
 
 export const notificationsQuery = queryOptions({
   queryKey: ["notifications"],
-  queryFn: () =>
-    api<{ items: AppNotification[]; unread_count: number }>("/notifications"),
+  queryFn: () => api<{ items: AppNotification[]; unread_count: number }>("/notifications"),
   refetchInterval: 60_000,
 });
 
@@ -484,7 +503,10 @@ export async function createStaff(input: Partial<Staff> & { full_name: string })
   return api<Staff>("/staff", { method: "POST", body: input });
 }
 
-export async function updateStaff(id: string, input: Partial<Staff> & { open_new_pay_term?: boolean }) {
+export async function updateStaff(
+  id: string,
+  input: Partial<Staff> & { open_new_pay_term?: boolean },
+) {
   return api<Staff>(`/staff/${id}`, { method: "PATCH", body: input });
 }
 
@@ -712,8 +734,7 @@ export const inventoryQuery = queryOptions({
 export function inventoryAtLocationQuery(locationId: string) {
   return queryOptions({
     queryKey: ["inventory", locationId] as const,
-    queryFn: () =>
-      api<InventoryItem[]>(`/inventory?location_id=${encodeURIComponent(locationId)}`),
+    queryFn: () => api<InventoryItem[]>(`/inventory?location_id=${encodeURIComponent(locationId)}`),
     enabled: !!locationId,
   });
 }
@@ -1033,7 +1054,10 @@ export async function updateMyOwner(input: {
   document_id: string;
   birth_date?: string | null;
 }) {
-  return api<Owner & { profile_complete?: boolean }>("/owners/me", { method: "PATCH", body: input });
+  return api<Owner & { profile_complete?: boolean }>("/owners/me", {
+    method: "PATCH",
+    body: input,
+  });
 }
 
 export async function setOwnerPets(id: string, pet_ids: string[]) {
@@ -1045,16 +1069,11 @@ export async function deleteOwner(id: string, opts?: { confirmOrphan?: boolean }
   await api(`/owners/${id}${q}`, { method: "DELETE" });
 }
 
-export async function createPet(
-  input: Partial<Pet> & { name: string; owner_ids?: string[] },
-) {
+export async function createPet(input: Partial<Pet> & { name: string; owner_ids?: string[] }) {
   return api<Pet>("/pets", { method: "POST", body: input });
 }
 
-export async function updatePet(
-  id: string,
-  input: Partial<Pet> & { owner_ids?: string[] },
-) {
+export async function updatePet(id: string, input: Partial<Pet> & { owner_ids?: string[] }) {
   return api<Pet>(`/pets/${id}`, { method: "PATCH", body: input });
 }
 
@@ -1170,6 +1189,24 @@ export type BusinessSettings = {
   terms_url?: string | null;
   privacy_pdf_url?: string | null;
   terms_pdf_url?: string | null;
+  /** Orden del menú lateral del panel (ids de `panel-nav-order.ts`). */
+  panel_nav_order?: string[] | null;
+  /** Emisor del comprobante PDF (solo admin edita). */
+  legal_name?: string | null;
+  tax_id?: string | null;
+  instagram?: string | null;
+  vat_responsible?: boolean | null;
+  /** Tarifa de IVA en % (ej. 19); aplica solo si vat_responsible. */
+  vat_rate?: number | null;
+  prices_include_vat?: boolean;
+  /** Solo admin: preparación FE. No sale a cliente ni colaborador. */
+  dian_fe_prep?: boolean;
+  dian_resolution_number?: string | null;
+  dian_prefix?: string | null;
+  dian_range_from?: number | null;
+  dian_range_to?: number | null;
+  dian_valid_from?: string | null;
+  dian_valid_to?: string | null;
   updated_at?: string | null;
 };
 
@@ -1383,10 +1420,10 @@ export async function resetAppUserPassword(id: string, password: string) {
 }
 
 export async function forceActivateAppUser(id: string, password: string) {
-  return api<{ ok: boolean; email: string; message: string }>(
-    `/auth/users/${id}/force-activate`,
-    { method: "POST", body: { password } },
-  );
+  return api<{ ok: boolean; email: string; message: string }>(`/auth/users/${id}/force-activate`, {
+    method: "POST",
+    body: { password },
+  });
 }
 
 export async function deleteAppUser(id: string) {
@@ -1421,6 +1458,13 @@ export async function saveUserModules(
   }>(`/auth/users/${userId}/modules`, { method: "PUT", body: input });
 }
 
+export async function saveVeterinaryCapabilities(userId: string, capabilities: string[]) {
+  return api<{ user_id: string; veterinary_capabilities: string[] }>(
+    `/auth/users/${userId}/veterinary-capabilities`,
+    { method: "PUT", body: { capabilities } },
+  );
+}
+
 export async function createSale(input: {
   owner_id: string | null;
   staff_id: string | null;
@@ -1439,7 +1483,7 @@ export async function createSale(input: {
 export async function updateAppointmentStatus(
   id: string,
   status: string,
-    extra?: {
+  extra?: {
     price?: number;
     medicated_declared?: boolean;
     colorimetry_declared?: boolean;
@@ -1629,11 +1673,14 @@ export async function fetchAuthPdf(path: string): Promise<{ blob: Blob; filename
   const blob = await res.blob();
   const header = res.headers.get("content-disposition") || "";
   const match = header.match(/filename\*?=(?:UTF-8''|")?([^";]+)/i);
-  const filename = match ? decodeURIComponent(match[1].replace(/"/g, "")) : "factura.pdf";
+  const filename = match ? decodeURIComponent(match[1].replace(/"/g, "")) : "comprobante.pdf";
   return { blob, filename };
 }
 
-export async function openAppointmentInvoice(appointmentId: string, mode: "view" | "download" = "view") {
+export async function openAppointmentInvoice(
+  appointmentId: string,
+  mode: "view" | "download" = "view",
+) {
   const { blob, filename } = await fetchAuthPdf(
     `/appointments/${encodeURIComponent(appointmentId)}/invoice`,
   );
@@ -1774,9 +1821,22 @@ export async function markAppointmentReady(appointmentId: string) {
   );
 }
 
+export async function getPaymentPreview(appointmentId: string) {
+  return api<PaymentPreview>(`/appointments/${appointmentId}/payment-preview`);
+}
+
+export async function markAppointmentPaid(appointmentId: string, input: MarkPaidInput) {
+  return api<MarkPaidResult>(`/appointments/${appointmentId}/mark-paid`, {
+    method: "POST",
+    body: input,
+  });
+}
+
 export async function completeAppointment(
   id: string,
   input: {
+    bold_payment_confirmed?: boolean;
+    bold_channel?: "link" | "device";
     include_service?: boolean;
     service_price?: number;
     lines?: { name: string; quantity: number; unit_price: number }[];
@@ -1809,6 +1869,7 @@ export async function completeAppointment(
     owners: { id?: string; full_name?: string; email?: string | null }[];
     smtp_configured?: boolean;
     email_queued?: boolean;
+    invoice_send_reason?: string | null;
     invoice_pdf?: string;
   }>(`/appointments/${id}/complete`, { method: "POST", body: input });
 }
@@ -1829,11 +1890,13 @@ export async function upsertService(
       duration_min: input.duration_min ?? 60,
       image_url: input.image_url ?? null,
       is_public: input.is_public ?? true,
+      enabled: input.enabled ?? true,
       sort_order: input.sort_order ?? 0,
       publish_at: input.publish_at ?? null,
       activities: input.activities ?? [],
       uses_medicated: Boolean(input.uses_medicated),
       uses_colorimetry: Boolean(input.uses_colorimetry),
+      category: input.category ?? "spa",
     },
   });
 }
@@ -2052,10 +2115,7 @@ export async function previewServiceCostEstimate(
   });
 }
 
-export async function upsertBreedBathProfile(
-  breedId: string,
-  body: Partial<BreedBathProfile>,
-) {
+export async function upsertBreedBathProfile(breedId: string, body: Partial<BreedBathProfile>) {
   return api<BreedBathProfile>(`/breed-bath-profiles/${breedId}`, {
     method: "PUT",
     body: {
@@ -2215,6 +2275,8 @@ export async function updateInventoryQuantity(id: string, quantity: number) {
 export async function createInventoryItem(body: {
   name: string;
   category?: string | null;
+  module?: string | null;
+  dispense_mode?: string | null;
   sku?: string | null;
   barcode?: string | null;
   quantity?: number;
@@ -2247,6 +2309,8 @@ export async function patchInventoryItem(
   body: Partial<{
     name: string;
     category: string | null;
+    module: string | null;
+    dispense_mode: string | null;
     sku: string | null;
     barcode: string | null;
     min_stock: number;
@@ -2641,7 +2705,9 @@ export async function validatePromotion(input: {
   return api<PromoValidate>("/promotions/validate", { method: "POST", body: input });
 }
 
-export async function createPromotion(input: Partial<Promotion> & { name: string; discount_type: string }) {
+export async function createPromotion(
+  input: Partial<Promotion> & { name: string; discount_type: string },
+) {
   return api<Promotion>("/promotions", { method: "POST", body: input });
 }
 
@@ -2663,10 +2729,12 @@ export async function fetchPromoNotify() {
 }
 
 export async function runPromoNotifyDue() {
-  return api<{ ok: boolean; customers_synced?: number; birthday_pet?: number; birthday_owner?: number }>(
-    "/promotions/notify-due",
-    { method: "POST", body: {} },
-  );
+  return api<{
+    ok: boolean;
+    customers_synced?: number;
+    birthday_pet?: number;
+    birthday_owner?: number;
+  }>("/promotions/notify-due", { method: "POST", body: {} });
 }
 
 /* —— Finanzas / Reportes —— */
@@ -2751,13 +2819,37 @@ export type FinanceMonthClose = {
   notes?: string | null;
 };
 
+export type MonthFinanceModuleBlock = {
+  revenue: number;
+  cost: number;
+  fees: number;
+  subtotal: number;
+  note?: string | null;
+};
+
 export type MonthFinanceSummary = {
   year_month: string;
   location_id?: string | null;
+  module?: string | null;
+  modules_filter?: string[] | null;
+  modules_enabled?: string[];
+  modules?: Record<string, MonthFinanceModuleBlock>;
+  series?: {
+    hotel_by_day?: { day: string; total: number }[];
+    veterinary_by_day?: { day: string; total: number }[];
+  };
   closed?: boolean;
   close?: FinanceMonthClose | null;
   service_margins: ServiceMarginsResponse["summary"];
-  sales: { cita: number; mostrador: number; mostrador_cost?: number; mostrador_margin?: number; total: number };
+  sales: {
+    cita: number;
+    mostrador: number;
+    hotel?: number;
+    mostrador_cost?: number;
+    mostrador_margin?: number;
+    total: number;
+  };
+  veterinary_charges?: { cobradas: number };
   fixed_costs: {
     total: number;
     entries: FixedCostEntry[];
@@ -2772,6 +2864,7 @@ export type MonthFinanceSummary = {
     by_method: {
       code: string;
       label: string;
+      source?: string;
       sales_count: number;
       charged: number;
       commission: number;
@@ -2871,13 +2964,21 @@ export function appointmentCostDetailQuery(appointmentId: string | null) {
   });
 }
 
-export function monthFinanceQuery(yearMonth: string, locationId?: string | null) {
+export function monthFinanceQuery(
+  yearMonth: string,
+  locationId?: string | null,
+  modulesCsv?: string | null,
+) {
   const loc = financeLocationParam(locationId);
+  const mods = (modulesCsv || "").trim() || "";
   return queryOptions({
-    queryKey: ["finance-month", yearMonth, loc || "todas"],
+    queryKey: ["finance-month", yearMonth, loc || "todas", mods || "all"],
     queryFn: () => {
-      const q = loc ? `?location_id=${encodeURIComponent(loc)}` : "";
-      return api<MonthFinanceSummary>(`/finance/month/${yearMonth}${q}`);
+      const q = new URLSearchParams();
+      if (loc) q.set("location_id", loc);
+      if (mods) q.set("modules", mods);
+      const qs = q.toString();
+      return api<MonthFinanceSummary>(`/finance/month/${yearMonth}${qs ? `?${qs}` : ""}`);
     },
   });
 }
@@ -2913,11 +3014,16 @@ export async function downloadMonthFinancePdf(
   yearMonth: string,
   locationId?: string | null,
   mode: "view" | "download" = "download",
+  modulesCsv?: string | null,
 ) {
   const loc = financeLocationParam(locationId);
-  const q = loc ? `?location_id=${encodeURIComponent(loc)}` : "";
+  const q = new URLSearchParams();
+  if (loc) q.set("location_id", loc);
+  const mods = (modulesCsv || "").trim();
+  if (mods) q.set("modules", mods);
+  const qs = q.toString();
   const { blob, filename } = await fetchAuthPdf(
-    `/finance/month/${encodeURIComponent(yearMonth)}/pdf${q}`,
+    `/finance/month/${encodeURIComponent(yearMonth)}/pdf${qs ? `?${qs}` : ""}`,
   );
   return openPdfBlob(blob, filename || `informe-financiero-${yearMonth}.pdf`, mode);
 }

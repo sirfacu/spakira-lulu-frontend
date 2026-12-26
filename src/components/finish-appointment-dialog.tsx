@@ -21,13 +21,15 @@ import {
 } from "@/lib/spa-queries";
 import { CouponApplyFields } from "@/components/coupon-apply-fields";
 import { MaterialEstimatePanel } from "@/components/material-estimate-panel";
-import { ApiError } from "@/lib/api";
+import { ApiError, uploadPaymentEvidence } from "@/lib/api";
 import { cop, time } from "@/lib/format";
 import { PaymentMethodFields } from "@/components/payment-method-fields";
 import { appointmentProductCatalog } from "@/lib/appointment-extras-catalog";
 import type { BoldChannel } from "@/lib/bold-payment-message";
 import { isBoldPaymentMethod } from "@/lib/bold-payment-message";
-import { paymentChargeBreakdown } from "@/lib/payment-fee";
+import { paymentChargeBreakdown, TECH_SERVICES_LABEL } from "@/lib/payment-fee";
+import { ChargeSummaryLine } from "@/components/charge-summary-line";
+import { vatConfigFromSettings, vatRowLabel } from "@/lib/vat";
 
 type CatalogItem = {
   id: string;
@@ -168,11 +170,13 @@ export function FinishAppointmentDialog({
     const q = query.trim().toLowerCase();
     if (q.length < 1) return [] as CatalogItem[];
     const selected = new Set(lines.map((l) => l.name.toLowerCase()));
-    return catalog.filter(
-      (item) =>
-        !selected.has(item.name.toLowerCase()) &&
-        (item.name.toLowerCase().includes(q) || item.category.toLowerCase().includes(q)),
-    ).slice(0, 8);
+    return catalog
+      .filter(
+        (item) =>
+          !selected.has(item.name.toLowerCase()) &&
+          (item.name.toLowerCase().includes(q) || item.category.toLowerCase().includes(q)),
+      )
+      .slice(0, 8);
   }, [query, lines, catalog]);
 
   const showCustomHint =
@@ -191,12 +195,16 @@ export function FinishAppointmentDialog({
   const discount = shownPromo?.valid ? Number(shownPromo.discount_amount || 0) : 0;
   const netTotal = Math.max(0, grandTotal - discount);
   const selectedPay = (payMethods.data ?? []).find((m) => m.code === paymentMethod);
-  const charge = paymentChargeBreakdown(netTotal, selectedPay);
+  const vatConfig = vatConfigFromSettings(business.data);
+  const charge = paymentChargeBreakdown(netTotal, selectedPay, vatConfig);
+
+  const isBold = isBoldPaymentMethod(selectedPay);
+  const needsEvidenceCheck = Boolean(selectedPay?.require_evidence) && !isBold;
 
   useEffect(() => {
-    if (!isBoldPaymentMethod(selectedPay)) return;
-    setMarkPaid(boldChannel === "device");
-  }, [selectedPay, boldChannel]);
+    if (isBold || needsEvidenceCheck) setMarkPaid(false);
+    else setMarkPaid(true);
+  }, [isBold, needsEvidenceCheck, boldChannel]);
 
   useEffect(() => {
     if (!open || !ownerId || grandTotal <= 0 || manualPromo) {
@@ -313,11 +321,18 @@ export function FinishAppointmentDialog({
           unit_price: l.unit_price,
         })),
         payment_method: paymentMethod,
-        payment_status: markPaid ? "pagado" : "pendiente",
+        payment_status:
+          isBold && boldChannel === "whatsapp" ? "pendiente" : markPaid ? "pagado" : "pendiente",
+        ...(isBold ? { bold_channel: boldChannel === "whatsapp" ? "link" : "device" } : {}),
+        ...(isBold && boldChannel === "device" && markPaid ? { bold_payment_confirmed: true } : {}),
         ...(evidenceUrl ? { payment_evidence_url: evidenceUrl } : {}),
         ...(promo?.valid && promo.code ? { coupon_code: promo.code } : {}),
-        ...(promo?.valid && promo.loyalty_reward_id ? { loyalty_reward_id: promo.loyalty_reward_id } : {}),
-        ...(promo?.valid && promo.promotion_id && !promo.code ? { promotion_id: promo.promotion_id } : {}),
+        ...(promo?.valid && promo.loyalty_reward_id
+          ? { loyalty_reward_id: promo.loyalty_reward_id }
+          : {}),
+        ...(promo?.valid && promo.promotion_id && !promo.code
+          ? { promotion_id: promo.promotion_id }
+          : {}),
       });
       const emailed = (res.email_notifications ?? []).filter((n) => n.sent).length;
       const targets = (res.email_notifications ?? []).filter((n) => n.email).length;
@@ -325,32 +340,39 @@ export function FinishAppointmentDialog({
         res.contribution_margin != null
           ? ` · margen ${cop(res.contribution_margin)} (insumos ${cop(res.materials_cost ?? 0)} + groomer ${cop(res.labor_cost ?? 0)})`
           : "";
-      if (res.email_queued) {
+      const payBit =
+        res.invoice_send_reason !== "pendiente_pago" ? " · cobro validado" : "";
+      if (res.invoice_send_reason === "pendiente_pago") {
         toast.success(
-          `Servicio cerrado · factura ${res.invoice_number}. Quedó registrada en Ventas. El correo se envía en segundo plano.${marginBit}`,
+          `Servicio cerrado · pendiente de cobro · comprobante ${res.invoice_number} registrada en Ventas. El comprobante se enviará cuando registres el cobro.${marginBit}`,
+        );
+      } else if (res.email_queued) {
+        toast.success(
+          `Servicio cerrado${payBit} · comprobante ${res.invoice_number}. Quedó registrada en Ventas. El correo se envía en segundo plano.${marginBit}`,
         );
       } else if (emailed > 0) {
         toast.success(
-          `Servicio cerrado · factura ${res.invoice_number} enviada a ${emailed} dueño(s) · registrada en Ventas${marginBit}`,
+          `Servicio cerrado${payBit} · comprobante ${res.invoice_number} enviada a ${emailed} dueño(s) · registrada en Ventas${marginBit}`,
         );
       } else if (!res.smtp_configured && targets > 0) {
         toast.warning(
-          `Servicio cerrado · factura ${res.invoice_number} generada, pero SMTP no está configurado: el correo NO se envió. PDF en logs/invoices/`,
+          `Servicio cerrado${payBit} · comprobante ${res.invoice_number} generada, pero SMTP no está configurado: el correo NO se envió. PDF en logs/invoices/`,
         );
       } else if (targets > 0) {
         toast.warning(
-          `Servicio cerrado · factura ${res.invoice_number} generada, pero Google rechazó el SMTP (App Password). PDF en logs/invoices/`,
+          `Servicio cerrado${payBit} · comprobante ${res.invoice_number} generada, pero Google rechazó el SMTP (App Password). PDF en logs/invoices/`,
         );
       } else {
         toast.success(
-          `Servicio cerrado · factura ${res.invoice_number} (dueños sin email) · registrada en Ventas${marginBit}`,
+          `Servicio cerrado${payBit} · comprobante ${res.invoice_number} (dueños sin email) · registrada en Ventas${marginBit}`,
         );
       }
       setConfirmOpen(false);
       onOpenChange(false);
       onDone();
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409) {
+      // Otros 409 (p. ej. monto del link Bold distinto) dejan la cita abierta: mostrar el motivo.
+      if (e instanceof ApiError && e.status === 409 && e.message === "La cita ya está finalizada") {
         toast.success("El servicio ya estaba cerrado. Recargá la agenda.");
         setConfirmOpen(false);
         onOpenChange(false);
@@ -382,9 +404,7 @@ export function FinishAppointmentDialog({
             </h3>
             <p className="mt-1 text-sm text-muted-foreground">
               {appointment.services?.name ?? "Servicio"} · {time(appointment.starts_at)}
-              {appointment.pets?.owners?.full_name
-                ? ` · ${appointment.pets.owners.full_name}`
-                : ""}
+              {appointment.pets?.owners?.full_name ? ` · ${appointment.pets.owners.full_name}` : ""}
             </p>
           </div>
 
@@ -399,7 +419,7 @@ export function FinishAppointmentDialog({
                     onChange={(e) => setIncludeService(e.target.checked)}
                   />
                   <span className="min-w-0 flex-1">
-                    Incluir servicio en la factura
+                    Incluir servicio en el comprobante
                     <span className="mt-0.5 block text-xs text-muted-foreground">
                       {appointment.services?.name ?? "Servicio prestado"}
                     </span>
@@ -418,10 +438,8 @@ export function FinishAppointmentDialog({
               </label>
               {priceHint?.price_min != null ? (
                 <p className="px-1 text-xs text-muted-foreground">
-                  Referencia{" "}
-                  {cop(priceHint.price_min)}
-                  {priceHint.price_max != null &&
-                  priceHint.price_max !== priceHint.price_min
+                  Referencia {cop(priceHint.price_min)}
+                  {priceHint.price_max != null && priceHint.price_max !== priceHint.price_min
                     ? ` – ${cop(priceHint.price_max)}`
                     : ""}
                 </p>
@@ -511,7 +529,7 @@ export function FinishAppointmentDialog({
 
               {lines.length === 0 ? (
                 <p className="mt-3 rounded-2xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
-                  Sin productos en la factura. Buscá arriba para agregar.
+                  Sin productos en el comprobante. Buscá arriba para agregar.
                 </p>
               ) : (
                 <ul className="mt-3 space-y-2">
@@ -537,7 +555,9 @@ export function FinishAppointmentDialog({
                         >
                           <Minus className="h-3.5 w-3.5" />
                         </Button>
-                        <span className="w-8 text-center text-sm font-semibold">{line.quantity}</span>
+                        <span className="w-8 text-center text-sm font-semibold">
+                          {line.quantity}
+                        </span>
                         <Button
                           type="button"
                           variant="outline"
@@ -564,6 +584,9 @@ export function FinishAppointmentDialog({
             </div>
 
             <PaymentMethodFields
+              uploadEvidence={async (file) =>
+                (await uploadPaymentEvidence(appointment.id, file)).key
+              }
               methods={payMethods.data ?? []}
               methodCode={paymentMethod}
               onMethodChange={(code) => {
@@ -573,6 +596,8 @@ export function FinishAppointmentDialog({
               evidenceUrl={evidenceUrl}
               onEvidenceUrl={setEvidenceUrl}
               baseTotal={netTotal}
+              vat={vatConfig}
+              disabled={business.isPending}
               boldChannel={boldChannel}
               onBoldChannelChange={setBoldChannel}
               boldContext={{
@@ -588,24 +613,38 @@ export function FinishAppointmentDialog({
               onBoldPaid={() => setMarkPaid(true)}
             />
 
-            <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-border px-4 py-3 text-sm">
-              <input
-                type="checkbox"
-                className="h-4 w-4 accent-primary"
-                checked={markPaid}
-                onChange={(e) => setMarkPaid(e.target.checked)}
-              />
-              <span>
-                {isBoldPaymentMethod(selectedPay) && boldChannel === "whatsapp"
-                  ? "Ya pagó (marcar pagado)"
-                  : "Pagado en mostrador"}
-                <span className="mt-0.5 block text-xs text-muted-foreground">
-                  {isBoldPaymentMethod(selectedPay) && boldChannel === "whatsapp"
-                    ? "Si abriste WhatsApp y el dueño aún no paga, dejalo sin marcar (pendiente)."
-                    : "La factura queda como pagada; la mascota puede retirarse."}
+            {needsEvidenceCheck ? (
+              <p className="rounded-xl border border-border px-4 py-3 text-sm text-muted-foreground">
+                Queda por cobrar hasta validar el comprobante de {selectedPay?.label}. Después se
+                registra desde la cita con «Registrar cobro». El comprobante se enviará cuando registres
+                el cobro.
+              </p>
+            ) : isBold && boldChannel === "whatsapp" ? (
+              <p className="rounded-xl border border-border px-4 py-3 text-sm text-muted-foreground">
+                Al cerrar, el sistema consulta Bold. Si todavía no pagó, la cita queda por cobrar.
+              </p>
+            ) : (
+              <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-border px-4 py-3 text-sm">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 accent-primary"
+                  checked={markPaid}
+                  onChange={(e) => setMarkPaid(e.target.checked)}
+                />
+                <span>
+                  {isBold ? "Confirmación de pago validada" : "Pagado en mostrador"}
+                  <span className="mt-0.5 block text-xs text-muted-foreground">
+                    {isBold
+                      ? markPaid
+                        ? "Queda pagado y registrado a tu nombre en la auditoría."
+                        : "Al activar la casilla confirmas que el datáfono aprobó la operación."
+                      : markPaid
+                        ? "El comprobante queda como pagado; la mascota puede retirarse."
+                        : "Queda por cobrar. El comprobante se enviará cuando registres el cobro."}
+                  </span>
                 </span>
-              </span>
-            </label>
+              </label>
+            )}
 
             <CouponApplyFields
               subtotal={grandTotal}
@@ -621,15 +660,14 @@ export function FinishAppointmentDialog({
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
               <div>
                 <p className="text-xs text-muted-foreground">Total a cobrar</p>
-                <p className="font-display text-xl font-bold text-primary">{cop(charge.amountDue)}</p>
-                {charge.fee > 0 ? (
-                  <p className="text-xs text-muted-foreground">
-                    Servicio {cop(charge.serviceTotal)} + comisión medio {cop(charge.fee)}
-                  </p>
-                ) : null}
+                <p className="font-display text-xl font-bold tabular-nums text-primary">
+                  {cop(charge.amountDue)}
+                </p>
+                <ChargeSummaryLine charge={charge} />
+
                 {discount > 0 ? (
-                  <p className="text-xs text-muted-foreground">
-                    Antes {cop(grandTotal)}
+                  <p className="text-xs text-muted-foreground tabular-nums">
+                    Descuento −{cop(discount)}
                     {shownPromo?.name ? ` · ${shownPromo.name}` : ""}
                     {shownPromo?.applies_to === "services" ? " · solo el servicio" : ""}
                     {shownPromo?.applies_to === "store" ? " · solo cosas sueltas" : ""}
@@ -638,11 +676,19 @@ export function FinishAppointmentDialog({
                 ) : null}
               </div>
               <div className="flex gap-2">
-                <Button variant="outline" className="rounded-xl" onClick={() => onOpenChange(false)}>
+                <Button
+                  variant="outline"
+                  className="rounded-xl"
+                  onClick={() => onOpenChange(false)}
+                >
                   Cancelar
                 </Button>
-                <Button className="rounded-xl" onClick={requestFinalize}>
-                  Finalizar servicio
+                <Button
+                  className="rounded-xl"
+                  disabled={business.isPending}
+                  onClick={requestFinalize}
+                >
+                  {business.isPending ? "Calculando…" : "Finalizar servicio"}
                 </Button>
               </div>
             </div>
@@ -666,19 +712,16 @@ export function FinishAppointmentDialog({
             <FileText className="h-7 w-7" />
           </div>
           <h3 className="mt-4 text-center font-display text-xl font-bold text-primary">
-            ¿Confirmás el cierre?
+            ¿Confirmas el cierre?
           </h3>
           <p className="mt-2 text-center text-sm text-muted-foreground">
-            Se marcará el servicio como finalizado, se registrará la factura{" "}
-            <span className="font-medium text-foreground">{cop(charge.amountDue)}</span>
-            {charge.fee > 0 ? (
-              <>
-                {" "}
-                (servicio {cop(charge.serviceTotal)} + comisión {cop(charge.fee)})
-              </>
-            ) : null}{" "}
-            y se enviará un PDF por correo a los dueños de{" "}
-            {appointment.pets?.name ?? "la mascota"}.
+            Se marcará el servicio como finalizado y se registrará el comprobante{" "}
+            <span className="font-medium text-foreground">{cop(charge.amountDue)}</span>.{" "}
+            {isBold && boldChannel === "whatsapp"
+              ? "Si Bold no confirma el pago, el comprobante se enviará cuando registres el cobro."
+              : markPaid
+                ? `Se enviará a los dueños de ${appointment.pets?.name ?? "la mascota"}.`
+                : "El comprobante se enviará cuando registres el cobro."}
           </p>
           <ul className="mt-4 space-y-1.5 rounded-2xl bg-secondary/50 px-4 py-3 text-sm">
             {includeService ? (
@@ -686,7 +729,7 @@ export function FinishAppointmentDialog({
                 <span className="truncate text-muted-foreground">
                   {appointment.services?.name ?? "Servicio"}
                 </span>
-                <span>{cop(serviceTotal)}</span>
+                <span className="tabular-nums">{cop(serviceTotal)}</span>
               </li>
             ) : null}
             {lines.map((l) => (
@@ -694,13 +737,56 @@ export function FinishAppointmentDialog({
                 <span className="truncate text-muted-foreground">
                   {l.quantity}× {l.name}
                 </span>
-                <span>{cop(l.unit_price * l.quantity)}</span>
+                <span className="tabular-nums">{cop(l.unit_price * l.quantity)}</span>
               </li>
             ))}
+            {discount > 0 ? (
+              <li className="flex justify-between gap-2">
+                <span className="truncate text-muted-foreground">
+                  {shownPromo?.code
+                    ? `Cupón ${shownPromo.code}`
+                    : (shownPromo?.name ?? "Descuento")}
+                </span>
+                <span className="tabular-nums">−{cop(discount)}</span>
+              </li>
+            ) : null}
+            {charge.clientSurcharge > 0 ? (
+              <li className="flex justify-between gap-2">
+                <span className="truncate text-muted-foreground">{TECH_SERVICES_LABEL}</span>
+                <span className="tabular-nums">+{cop(charge.clientSurcharge)}</span>
+              </li>
+            ) : null}
+            {charge.vat.amount > 0 && !charge.vat.included ? (
+              <li className="flex justify-between gap-2">
+                <span className="truncate text-muted-foreground">{vatRowLabel(charge.vat)}</span>
+                <span className="tabular-nums">+{cop(charge.vat.amount)}</span>
+              </li>
+            ) : null}
+            <li className="flex justify-between gap-2 border-t border-border pt-1.5 font-semibold">
+              <span>Total a cobrar</span>
+              <span className="tabular-nums">{cop(charge.amountDue)}</span>
+            </li>
+            {charge.vat.amount > 0 && charge.vat.included ? (
+              <li className="flex justify-between gap-2 text-xs text-muted-foreground">
+                <span className="truncate">{vatRowLabel(charge.vat)}</span>
+                <span className="tabular-nums">{cop(charge.vat.amount)}</span>
+              </li>
+            ) : null}
             <li className="flex justify-between gap-2 pt-1 text-muted-foreground">
               <span>Medio de pago</span>
               <span className="font-medium text-foreground">
-                {(payMethods.data ?? []).find((m) => m.code === paymentMethod)?.label ?? paymentMethod}
+                {(payMethods.data ?? []).find((m) => m.code === paymentMethod)?.label ??
+                  paymentMethod}
+              </span>
+            </li>
+            <li className="flex justify-between gap-2 pt-1 text-muted-foreground">
+              <span>Pago</span>
+              <span className="font-medium text-foreground">
+                {isBold && boldChannel === "whatsapp"
+                  ? "Lo confirma Bold al cerrar; si no pagó, queda por cobrar"
+                  : markPaid
+                    ? "Pagado"
+                    : "Pendiente (por cobrar)"}
               </span>
             </li>
           </ul>
@@ -719,7 +805,13 @@ export function FinishAppointmentDialog({
               onClick={() => void doFinalize()}
             >
               <Check className="mr-2 h-4 w-4" />
-              {saving ? "Enviando…" : "Confirmar y enviar"}
+              {saving
+                ? "Guardando…"
+                : isBold && boldChannel === "whatsapp"
+                  ? "Confirmar cierre"
+                  : markPaid
+                    ? "Confirmar y enviar"
+                  : "Confirmar cierre (sin cobro)"}
             </Button>
           </div>
         </DialogContent>

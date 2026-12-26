@@ -18,4 +18,5 @@ agent-transcripts
 README.md
 AGENTS.md
 **/*.md
+!docs/flujos/*.md
 !static/**/README.txt

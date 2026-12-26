@@ -29,6 +29,11 @@ COPY --from=build /app/package.json ./package.json
 # Estáticos listos para sincronizar a S3/CloudFront (también servidos por Nitro)
 COPY --from=build /app/static ./static
 
+# En ejecución solo hace falta `node`. npm, npx y corepack traen dependencias
+# propias con avisos de seguridad y no se usan.
+RUN apk upgrade --no-cache \
+    && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /opt/yarn*
+
 EXPOSE 9000
 USER node
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \

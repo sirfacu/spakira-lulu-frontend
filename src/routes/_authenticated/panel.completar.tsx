@@ -1,3 +1,4 @@
+import { pageTitle } from "@/lib/page-title";
 import { useEffect, useState } from "react";
 import { createFileRoute, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -6,15 +7,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { clearMeCache } from "@/lib/api";
+import { clearMeCache, fetchMe } from "@/lib/api";
 import { requirePathAccess } from "@/lib/route-access";
-import { homeForRole, permissionsFor } from "@/lib/roles";
+import { homeForUser, permissionsFor } from "@/lib/roles";
 import { fetchMyOwner, updateMyOwner } from "@/lib/spa-queries";
 
 export const Route = createFileRoute("/_authenticated/panel/completar")({
   beforeLoad: requirePathAccess("/panel/completar"),
   head: () => ({
-    meta: [{ title: "Completar tus datos | Spa Kira" }],
+    meta: [{ title: pageTitle("Completar tus datos") }],
   }),
   component: CompletarPerfil,
 });
@@ -37,10 +38,11 @@ function CompletarPerfil() {
   const [address, setAddress] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
   const [loading, setLoading] = useState(false);
+  const needsPet = user?.needs_pet !== false;
 
   useEffect(() => {
     if (!permissionsFor(user?.role).isCliente) {
-      void navigate({ to: homeForRole(user?.role), replace: true });
+      void navigate({ to: homeForUser(user), replace: true });
       return;
     }
     void fetchMyOwner()
@@ -84,6 +86,17 @@ function CompletarPerfil() {
         document_id: documentId.trim(),
       });
       clearMeCache();
+      const me = await fetchMe().catch(() => null);
+      if (!me) {
+        toast.success("Datos guardados.");
+        await navigate({ to: "/panel/mascotas", replace: true });
+        return;
+      }
+      if (me.needs_pet === false) {
+        toast.success("Datos guardados.");
+        await navigate({ to: "/panel/mascotas", replace: true });
+        return;
+      }
       toast.success("Datos guardados. Ahora registrá a tu peludito.");
       await navigate({ to: "/panel/mascotas", search: { alta: true }, replace: true });
     } catch (err) {
@@ -96,11 +109,17 @@ function CompletarPerfil() {
   return (
     <AppShell
       title="Tus datos"
-      subtitle="Paso 1: tus datos (cédula incluida). Después creás la mascota."
+      subtitle={
+        needsPet
+          ? "Paso 1: tus datos (cédula incluida). Después creás la mascota."
+          : "Completá tus datos (cédula incluida)."
+      }
     >
       <form onSubmit={submit} className="card-soft mx-auto max-w-lg space-y-4 p-6">
         <p className="text-sm text-muted-foreground">
-          1 de 2 · Completá tu información. El siguiente paso es crear tu mascota.
+          {needsPet
+            ? "1 de 2 · Completá tu información. El siguiente paso es crear tu mascota."
+            : "Completá tu información. Tus mascotas ya están registradas."}
         </p>
         <div className="space-y-2">
           <Label htmlFor="fullName">Nombre</Label>
@@ -176,7 +195,7 @@ function CompletarPerfil() {
           />
         </div>
         <Button type="submit" disabled={loading} className="h-12 w-full rounded-xl">
-          {loading ? "Guardando…" : "Guardar y crear mascota"}
+          {loading ? "Guardando…" : needsPet ? "Guardar y crear mascota" : "Guardar datos"}
         </Button>
       </form>
     </AppShell>

@@ -1,3 +1,4 @@
+import { pageTitle } from "@/lib/page-title";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, useNavigate, useRouteContext, useSearch } from "@tanstack/react-router";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -16,6 +17,7 @@ import {
   Loader2,
   GripVertical,
   FileText,
+  Syringe,
 } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { BreedsManager } from "@/components/breeds-manager";
@@ -44,10 +46,12 @@ import {
   openAppointmentInvoice,
   type Pet,
 } from "@/lib/spa-queries";
-import { shortDate, statusMeta, time, cop, ageLabelFromLifeDate } from "@/lib/format";
+import { appointmentStatusMeta, shortDate, time, cop, ageLabelFromLifeDate } from "@/lib/format";
 import { appointmentShowsChargedPrice, PENDING_SERVICE_PRICE_LABEL } from "@/lib/service-pricing";
 import { requirePathAccess } from "@/lib/route-access";
 import { permissionsFor } from "@/lib/roles";
+import { canOpenCarnet } from "@/lib/vet-carnet";
+import { PhotoCropDialog } from "@/components/photo-crop-dialog";
 import { clearMeCache, uploadPhoto, resolveMediaUrl } from "@/lib/api";
 import { petCardAgeText, petDetailLifeText, petToFormFields } from "@/lib/entity-forms";
 import { cn } from "@/lib/utils";
@@ -78,16 +82,19 @@ export const Route = createFileRoute("/_authenticated/panel/mascotas")({
     tab: search.tab === "razas" ? ("razas" as const) : ("fichas" as const),
     alta: search.alta === true || search.alta === "1" || search.alta === "true" ? true : undefined,
     from: search.from === "agenda" ? ("agenda" as const) : undefined,
+    // Desde el inicio del dueño: abrir la ficha o la edición de una mascota.
+    ...(typeof search["ver"] === "string" ? { ver: search["ver"] } : {}),
+    ...(typeof search["editar"] === "string" ? { editar: search["editar"] } : {}),
   }),
   head: () => ({
     meta: [
-      { title: "Mascotas | Spa Kira" },
+      { title: pageTitle("Mascotas") },
       {
         name: "description",
         content:
           "Fichas de mascotas con raza, edad, peso, alergias, vacunas e historial de baños en Spa Kira.",
       },
-      { property: "og:title", content: "Mascotas | Spa Kira" },
+      { property: "og:title", content: pageTitle("Mascotas") },
       { property: "og:description", content: "Fichas completas de cada mascota del spa." },
     ],
   }),
@@ -138,7 +145,7 @@ function Mascotas() {
   const { user } = useRouteContext({ from: "/_authenticated" });
   const navigate = useNavigate();
   const perms = permissionsFor(user?.role);
-  const { tab, alta, from } = useSearch({ from: "/_authenticated/panel/mascotas" });
+  const { tab, alta, from, ver, editar } = useSearch({ from: "/_authenticated/panel/mascotas" });
   const showRazas = perms.isAdmin;
   const activeTab = showRazas && tab === "razas" ? "razas" : "fichas";
   const setTab = (next: "fichas" | "razas") => {
@@ -226,19 +233,24 @@ function Mascotas() {
     list.length,
   ]);
 
-  const onPickPhoto = async (file: File | null | undefined) => {
+  const [photoToCrop, setPhotoToCrop] = useState<File | null>(null);
+
+  const onPickPhoto = (file: File | null | undefined) => {
     if (!file) return;
     if (!file.type.startsWith("image/")) {
       toast.error("Elegí una imagen (JPG, PNG, WEBP o GIF)");
       return;
     }
+    setPhotoToCrop(file);
+  };
+
+  const uploadCropped = async (file: File) => {
     setUploadingPhoto(true);
     try {
       const { url } = await uploadPhoto(file);
       setForm((f) => ({ ...f, photo_url: url }));
+      setPhotoToCrop(null);
       toast.success("Foto lista — guardá la ficha para confirmar");
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "No se pudo subir la foto");
     } finally {
       setUploadingPhoto(false);
     }
@@ -259,7 +271,7 @@ function Mascotas() {
 
   useEffect(() => {
     if (openedAlta.current) return;
-    if (!alta && !(perms.isCliente && user?.needs_pet)) return;
+    if (perms.isCliente ? !user?.needs_pet : !alta) return;
     openedAlta.current = true;
     openNewPet();
   }, [alta, perms.isCliente, user?.needs_pet]);
@@ -272,6 +284,19 @@ function Mascotas() {
     }
     setEditing(pet);
   };
+
+  useEffect(() => {
+    const id = editar ?? ver;
+    if (!id || petsInfinite.isLoading || (editar && !owners.isSuccess)) return;
+    const pet = list.find((p) => p.id === id);
+    if (pet && editar) openEditPet(pet);
+    else if (pet) setSelected(pet);
+    void navigate({
+      to: "/panel/mascotas",
+      search: { tab: "fichas", alta: undefined, from: undefined },
+      replace: true,
+    });
+  }, [ver, editar, list, petsInfinite.isLoading, owners.isSuccess]);
 
   useEffect(() => {
     if (!selected?.id) return;
@@ -302,7 +327,10 @@ function Mascotas() {
     (appts.data ?? [])
       .filter(
         (a) =>
-          a.pet_id === petId && new Date(a.starts_at) >= new Date() && a.status !== "cancelada",
+          a.pet_id === petId &&
+          new Date(a.starts_at) >= new Date() &&
+          a.status !== "cancelada" &&
+          a.status !== "finalizada",
       )
       .sort((a, b) => +new Date(a.starts_at) - +new Date(b.starts_at))[0]?.starts_at;
 
@@ -434,7 +462,7 @@ function Mascotas() {
 
   return (
     <AppShell
-      title="Mascotas"
+      title={perms.isCliente ? "Mis mascotas" : "Mascotas"}
       subtitle={
         perms.isCliente && user?.needs_pet
           ? "Paso 2 de 2: registrá a tu peludito para pedir turnos."
@@ -442,6 +470,8 @@ function Mascotas() {
           ? "Catálogo de razas para las fichas"
           : petsInfinite.isLoading
             ? "Cargando fichas…"
+            : perms.isCliente
+              ? `${totalPets} ${totalPets === 1 ? "mascota" : "mascotas"}`
             : perms.canManagePets
               ? `Arrastrá las fichas para ordenar · ${totalPets} ficha${totalPets === 1 ? "" : "s"}`
               : `${totalPets} ficha${totalPets === 1 ? "" : "s"} registrada${totalPets === 1 ? "" : "s"}`
@@ -482,7 +512,12 @@ function Mascotas() {
         <BreedsManager />
       ) : (
         <>
-      <div className="card-soft flex items-center gap-3 p-4">
+      <div
+        className={cn(
+          "card-soft flex items-center gap-3 p-4",
+          perms.isCliente && totalPets < 6 && !q && "hidden",
+        )}
+      >
         <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
         <Input
           value={q}
@@ -548,7 +583,7 @@ function Mascotas() {
                   >
                     {p.species}
                   </span>
-                  {perms.canManagePets ? (
+                  {perms.canManagePets && !p.has_history ? (
                     <button
                       type="button"
                       title="Eliminar mascota"
@@ -690,18 +725,20 @@ function Mascotas() {
                       >
                         <Pencil className="mr-2 h-4 w-4" /> Editar
                       </Button>
-                      <Button
-                        variant="destructive"
-                        size="icon"
-                        className="rounded-xl"
-                        title="Eliminar mascota"
-                        aria-label={`Eliminar ${selected.name}`}
-                        onClick={() => {
-                          setPendingDelete({ name: selected.name, id: selected.id });
-                        }}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
+                      {!selected.has_history ? (
+                        <Button
+                          variant="destructive"
+                          size="icon"
+                          className="rounded-xl"
+                          title="Eliminar mascota"
+                          aria-label={`Eliminar ${selected.name}`}
+                          onClick={() => {
+                            setPendingDelete({ name: selected.name, id: selected.id });
+                          }}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      ) : null}
                     </div>
                   ) : null}
                 </div>
@@ -721,6 +758,22 @@ function Mascotas() {
                   ))}
                 </div>
 
+                {canOpenCarnet(user) ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="mt-4 min-h-11 rounded-xl"
+                    onClick={() =>
+                      void navigate({
+                        to: "/panel/mascotas/carnet/$petId",
+                        params: { petId: selected.id },
+                      })
+                    }
+                  >
+                    <Syringe className="mr-2 h-4 w-4" /> Carné de vacunas
+                  </Button>
+                ) : null}
+
                 <div className="mt-4 rounded-2xl bg-blush/40 p-4">
                   <p className="text-xs font-semibold uppercase tracking-wider text-blush-foreground">
                     Observaciones
@@ -735,7 +788,7 @@ function Mascotas() {
                 </h3>
                 <ul className="mt-3 space-y-2">
                   {(historyQ.data ?? []).map((a) => {
-                    const meta = statusMeta(a.status);
+                    const meta = appointmentStatusMeta(a.status, a.paid_at);
                     return (
                       <li
                         key={`${a.kind}-${a.id}`}
@@ -792,6 +845,12 @@ function Mascotas() {
           ) : null}
         </DialogContent>
       </Dialog>
+
+      <PhotoCropDialog
+        file={photoToCrop}
+        onCancel={() => setPhotoToCrop(null)}
+        onConfirm={uploadCropped}
+      />
 
       <Dialog open={editing !== null} onOpenChange={(o) => !o && setEditing(null)}>
         <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto rounded-3xl">
@@ -897,10 +956,9 @@ function Mascotas() {
                 className="h-11 rounded-xl"
               />
             </div>
+            {perms.canPickOwners ? (
             <div className="space-y-2">
               <Label>Humano principal *</Label>
-              {perms.canPickOwners ? (
-                <>
               <select
                 className="flex h-11 w-full rounded-xl border border-input bg-background px-3 text-sm"
                 value={form.owner_id_1}
@@ -921,13 +979,8 @@ function Mascotas() {
               >
                 + Crear humano de compañía
               </button>
-                </>
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  Queda a tu nombre ({user?.email}). El spa te verá como humano de compañía.
-                </p>
-              )}
             </div>
+            ) : null}
             {perms.canPickOwners ? (
             <div className="space-y-2">
               <Label>2.º humano (opcional)</Label>
@@ -1010,7 +1063,7 @@ function Mascotas() {
                       disabled={uploadingPhoto}
                       onChange={(e) => {
                         const f = e.target.files?.[0];
-                        void onPickPhoto(f);
+                        onPickPhoto(f);
                         e.target.value = "";
                       }}
                     />
@@ -1224,7 +1277,7 @@ function Mascotas() {
             ¿Eliminar a <span className="text-accent">{pendingDelete?.name}</span>?
           </>
         }
-        description="Se quitará la ficha de esta mascota."
+        description="Se quitará la ficha de esta mascota. Si ya tiene citas, cobros o estadías registradas no se puede eliminar."
         onConfirm={() => {
           if (pendingDelete) deleteMut.mutate(pendingDelete.id);
         }}

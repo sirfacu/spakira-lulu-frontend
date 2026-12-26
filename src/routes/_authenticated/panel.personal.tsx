@@ -1,3 +1,4 @@
+import { pageTitle } from "@/lib/page-title";
 import { useMemo, useState } from "react";
 import { createFileRoute, useRouteContext } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -36,19 +37,19 @@ import { canonicalizeStaffRole, staffRolesLine, STAFF_ROLE_OPTS, isAdminStaffJob
 import { cop, dayKey, initials } from "@/lib/format";
 import { requirePathAccess } from "@/lib/route-access";
 import { permissionsFor } from "@/lib/roles";
-import { payFieldsChanged } from "@/lib/staff-ficha";
+import { payFieldsChanged, todayIso } from "@/lib/staff-ficha";
 
 export const Route = createFileRoute("/_authenticated/panel/personal")({
   beforeLoad: requirePathAccess("/panel/personal"),
   head: () => ({
     meta: [
-      { title: "Staff | Spa Kira" },
+      { title: pageTitle("Staff") },
       {
         name: "description",
         content:
           "Equipo del spa: CRUD, calendario, comisiones por periodo y liquidaciones de pago.",
       },
-      { property: "og:title", content: "Staff | Spa Kira" },
+      { property: "og:title", content: pageTitle("Staff") },
       { property: "og:description", content: "Gestión del equipo y nómina." },
     ],
   }),
@@ -664,7 +665,13 @@ function Personal() {
                   <p className="font-semibold text-accent">{cop(r.total)}</p>
                 </li>
               ))}
-              {!runs.data?.length ? <Empty message="Aún no hay cierres." /> : null}
+              {runs.isError ? (
+                <li className="text-sm text-destructive" role="alert">
+                  No se pudieron cargar los cierres. Reintentá o avisá al administrador.
+                </li>
+              ) : !runs.data?.length ? (
+                <Empty message="Aún no hay cierres." />
+              ) : null}
             </ul>
           </SectionCard>
         </div>

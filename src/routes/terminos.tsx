@@ -9,11 +9,10 @@ import {
 export const Route = createFileRoute("/terminos")({
   head: () => ({
     meta: [
-      { title: "Términos y condiciones | Spa Kira" },
+      { title: "Términos y condiciones" },
       {
         name: "description",
-        content:
-          "Términos y condiciones de uso de Spa Kira y de la plataforma web, conforme a la legislación colombiana.",
+        content: "Términos y condiciones de uso del sitio, conforme a la legislación colombiana.",
       },
     ],
   }),
@@ -22,11 +21,15 @@ export const Route = createFileRoute("/terminos")({
 
 function TerminosPage() {
   const { data: biz } = usePublicBusiness();
-  const trade = biz?.trade_name?.trim() || "Spa Kira";
-  const place = biz?.address?.trim() || "Bogotá, Colombia";
-  const email = biz?.contact_email?.trim() || "spakiraluxury@e-mac.co";
-  const site = (biz?.site_url?.trim() || "https://spakira.e-mac.co").replace(/\/$/, "");
+  const trade = biz?.trade_name?.trim() || "este negocio";
+  const place = biz?.address?.trim() || "Colombia";
+  const email = biz?.contact_email?.trim() || "";
+  const site = (biz?.site_url?.trim() || (typeof window !== "undefined" ? window.location.origin : "")).replace(
+    /\/$/,
+    "",
+  );
   const privacyHref = resolveLegalHref(biz?.privacy_url, DEFAULT_PRIVACY_PATH);
+  // PDFs globales de Spa Kira no aplican a otros tenants
   const pdfTerms = biz?.terms_pdf_url?.trim() || null;
   const pdfPrivacy = biz?.privacy_pdf_url?.trim() || null;
 

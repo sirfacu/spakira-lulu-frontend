@@ -19,7 +19,8 @@ describe("whatsapp fab visibility", () => {
     expect(shouldShowWhatsAppFab("/panel/mascotas", "cliente")).toBe(true);
     expect(shouldShowWhatsAppFab("/panel/precios", "cliente")).toBe(true);
     expect(shouldShowWhatsAppFab("/panel/completar", "cliente")).toBe(true);
-    expect(shouldShowWhatsAppFab("/panel/propietarios", "cliente")).toBe(false);
+    expect(shouldShowWhatsAppFab("/panel/propietarios", "cliente")).toBe(true);
+    expect(shouldShowWhatsAppFab("/panel/ventas", "cliente")).toBe(false);
   });
 
   it("respects custom module access for cliente", () => {

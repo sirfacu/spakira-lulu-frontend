@@ -91,9 +91,13 @@ export function panelNavLabel(path: string, role?: string | null): string {
   return PANEL_MODULES.find((m) => m.path === path)?.label ?? path;
 }
 
+/** Inicio del dueño (vista tipo app). Se centra en sus mascotas: sin ese módulo no existe. */
+export const OWNER_HOME_PATH = "/panel/inicio";
+
 export function homeForRole(role: string | undefined | null, modules?: string[]): string {
   const r = normalizeRole(role);
   const paths = pathsForModules(modules, role);
+  if (r === "cliente" && paths.includes("/panel/mascotas")) return OWNER_HOME_PATH;
   const preferred =
     r === "cliente"
       ? ["/panel/precios", "/panel/agenda", "/panel/mascotas"]
@@ -106,6 +110,12 @@ export function homeForRole(role: string | undefined | null, modules?: string[])
   return paths[0] || "/panel/agenda";
 }
 
+/** Ayuda (corte 9): staff only — no depende de `modules` del usuario. */
+export function canAccessAyuda(role: string | undefined | null): boolean {
+  const r = normalizeRole(role);
+  return r === "admin" || r === "colaborador";
+}
+
 export function canAccessPath(
   role: string | undefined | null,
   pathname: string,
@@ -115,11 +125,264 @@ export function canAccessPath(
   if (pathname === "/panel/completar" || pathname.startsWith("/panel/completar/")) {
     return r === "cliente";
   }
+  if (pathname === "/panel/ayuda" || pathname.startsWith("/panel/ayuda/")) {
+    return canAccessAyuda(role);
+  }
   const tabs = pathsForModules(modules, role);
+  if (pathname === OWNER_HOME_PATH) {
+    return r === "cliente" && tabs.includes("/panel/mascotas");
+  }
   if (pathname === "/panel" || pathname === "/panel/") {
     return tabs.includes("/panel");
   }
   return tabs.some((tab) => tab !== "/panel" && (pathname === tab || pathname.startsWith(`${tab}/`)));
+}
+
+export const VETERINARY_SECTIONS = [
+  { id: "consultas", path: "/panel/veterinaria/consultas", label: "Consultas", capabilities: ["vet.write", "vet.exam"] },
+  { id: "ordenes", path: "/panel/veterinaria/ordenes", label: "Órdenes", capabilities: ["vet.exam"] },
+  {
+    id: "hospitalizacion",
+    path: "/panel/veterinaria/hospitalizacion",
+    label: "Hospitalización",
+    capabilities: ["vet.write", "vet.exam", "vet.schedule"],
+  },
+  { id: "tarifas", path: "/panel/veterinaria/tarifas", label: "Cargos internación", capabilities: [] },
+  {
+    id: "plantillas",
+    path: "/panel/veterinaria/plantillas",
+    label: "Plantillas correo",
+    capabilities: [],
+  },
+] as const;
+
+export function canFilterVeterinaryAgenda(
+  user:
+    | {
+        role?: string | null;
+        veterinary_enabled?: boolean;
+        veterinary_capabilities?: string[];
+      }
+    | null
+    | undefined,
+) {
+  if (!user?.veterinary_enabled) return false;
+  const role = normalizeRole(user.role);
+  return role === "admin" || role === "colaborador";
+}
+
+/** Admin o veterinario: escribe el texto clínico. El especialista solo lee. */
+export function canWriteClinicalNotes(
+  user:
+    | {
+        role?: string | null;
+        veterinary_capabilities?: string[];
+      }
+    | null
+    | undefined,
+) {
+  const role = normalizeRole(user?.role);
+  if (role === "admin") return true;
+  if (role !== "colaborador") return false;
+  return (user?.veterinary_capabilities ?? []).includes("vet.write");
+}
+
+export function veterinarySections(
+  user:
+    | {
+        role?: string | null;
+        veterinary_enabled?: boolean;
+        veterinary_capabilities?: string[];
+      }
+    | null
+    | undefined,
+) {
+  if (!user?.veterinary_enabled) return [];
+  const role = normalizeRole(user.role);
+  if (role === "cliente") return [];
+  const caps = new Set(user.veterinary_capabilities ?? []);
+  return VETERINARY_SECTIONS.filter((section) => {
+    if (role === "admin") return true;
+    return section.capabilities.some((capability) => caps.has(capability));
+  });
+}
+
+/** Hotel/colegio: admin con flag, o colaborador con hotel.operate. */
+export function canAccessHotel(
+  user:
+    | {
+        role?: string | null;
+        hotel_enabled?: boolean;
+        hotel_capabilities?: string[];
+      }
+    | null
+    | undefined,
+): boolean {
+  if (!user?.hotel_enabled) return false;
+  const role = normalizeRole(user.role);
+  if (role === "admin") return true;
+  if (role !== "colaborador") return false;
+  return (user.hotel_capabilities ?? []).includes("hotel.operate");
+}
+
+/** Submenú Hotel: Ocupación + Configuración (Habitaciones / Tarifas / Plantillas). El cobro vive en Ventas. */
+export const HOTEL_SECTIONS = [
+  {
+    id: "ocupacion",
+    path: "/panel/hotel",
+    label: "Ocupación",
+    capabilities: ["hotel.operate"] as const,
+  },
+  {
+    id: "habitaciones",
+    path: "/panel/hotel/configuracion/habitaciones",
+    label: "Habitaciones",
+    capabilities: ["hotel.operate"] as const,
+    adminOnly: true,
+    group: "config" as const,
+  },
+  {
+    id: "plantillas",
+    path: "/panel/hotel/configuracion/plantillas",
+    label: "Plantillas",
+    capabilities: ["hotel.operate"] as const,
+    adminOnly: true,
+    group: "config" as const,
+  },
+] as const;
+
+export function hotelSections(
+  user:
+    | {
+        role?: string | null;
+        hotel_enabled?: boolean;
+        hotel_capabilities?: string[];
+      }
+    | null
+    | undefined,
+) {
+  if (!canAccessHotel(user)) return [];
+  const role = normalizeRole(user?.role);
+  if (role === "cliente") return [];
+  const caps = new Set(user?.hotel_capabilities ?? []);
+  return HOTEL_SECTIONS.filter((section) => {
+    if ("adminOnly" in section && section.adminOnly && role !== "admin") return false;
+    if (role === "admin") return true;
+    return section.capabilities.some((capability) => caps.has(capability));
+  });
+}
+
+/** Menú de primer nivel «Rutas» (ODD logistica-rutas-mvp, UI opción A). No vive bajo Hotel. */
+export const RUTAS_PATH = "/panel/rutas";
+
+/** Hoy solo el módulo Hotel alimenta Rutas (colegio). Domicilio spa se suma después. */
+export function canAccessRutas(
+  user:
+    | {
+        role?: string | null;
+        hotel_enabled?: boolean;
+        hotel_capabilities?: string[];
+      }
+    | null
+    | undefined,
+): boolean {
+  return canAccessHotel(user);
+}
+
+// --- Staff Corte 2: sidebar por persona (mock A) ---------------------------------
+// "Persona" NO es un rol de BD: se deriva de role + caps (vet.* / hotel.operate) + flags
+// de módulo. Recortar el menú por persona es orden visual; el control real sigue siendo
+// `canAccessPath` (módulos) y la authz del API (Corte 1). Corte 3: presets en /panel/permisos.
+
+export type StaffNavUser = {
+  role?: string | null;
+  modules?: string[];
+  modules_custom?: boolean;
+  veterinary_enabled?: boolean;
+  veterinary_capabilities?: string[];
+  hotel_enabled?: boolean;
+  hotel_capabilities?: string[];
+};
+
+export type StaffPersona = "cliente" | "admin" | "spa" | "hotel" | "vet" | "multi";
+
+/** Mensaje único cuando una guía de ruta o una pantalla niega el acceso. */
+export const ACCESS_DENIED_MESSAGE = "No pudimos abrir esa página. Revisa el enlace o usa el menú.";
+
+function hasVetCapability(user: StaffNavUser | null | undefined): boolean {
+  return (user?.veterinary_capabilities ?? []).some((c) => c.startsWith("vet."));
+}
+
+function hasHotelCapability(user: StaffNavUser | null | undefined): boolean {
+  return (user?.hotel_capabilities ?? []).includes("hotel.operate");
+}
+
+export function staffPersona(user: StaffNavUser | null | undefined): StaffPersona {
+  const role = normalizeRole(user?.role);
+  if (role === "cliente") return "cliente";
+  if (role === "admin") return "admin";
+  const vet = Boolean(user?.veterinary_enabled) && hasVetCapability(user);
+  const hotel = Boolean(user?.hotel_enabled) && hasHotelCapability(user);
+  if (vet && hotel) return "multi";
+  if (vet) return "vet";
+  if (hotel) return "hotel";
+  return "spa";
+}
+
+/** Ítems "núcleo" del panel spa que conserva cada persona de oficio (mock A). */
+const PERSONA_CORE_PATHS: Partial<Record<StaffPersona, readonly string[]>> = {
+  hotel: ["/panel/mascotas", "/panel/propietarios", "/panel/precios"],
+  vet: ["/panel/agenda", "/panel/mascotas", "/panel/precios"],
+};
+
+/**
+ * Entrada de menú visible: módulo permitido (`canAccessPath`) y, para personas de oficio
+ * sin override del admin (`modules_custom`), solo su núcleo. Spa/admin/multi/cliente: sin recorte.
+ */
+export function isPanelNavVisible(user: StaffNavUser | null | undefined, path: string): boolean {
+  if (!canAccessPath(user?.role, path, user?.modules)) return false;
+  if (user?.modules_custom) return true;
+  const core = PERSONA_CORE_PATHS[staffPersona(user)];
+  return core ? core.includes(path) : true;
+}
+
+/** Persona de oficio: su bloque (Veterinaria u Hotel) va arriba, antes del núcleo. */
+export function prioritizeModuleBlocks<T extends { id: string }>(
+  user: StaffNavUser | null | undefined,
+  blocks: readonly T[],
+): T[] {
+  const persona = staffPersona(user);
+  const own = persona === "vet" ? "veterinaria" : persona === "hotel" ? "hotel" : null;
+  if (!own) return [...blocks];
+  return [...blocks.filter((b) => b.id === own), ...blocks.filter((b) => b.id !== own)];
+}
+
+/** Landing por persona. `homeForRole` queda como fallback sin caps (login, tests viejos). */
+export function homeForUser(user: StaffNavUser | null | undefined): string {
+  const role = normalizeRole(user?.role);
+  const base = homeForRole(role, user?.modules);
+  if (role !== "colaborador") return base;
+  const persona = staffPersona(user);
+  const vetHome = veterinarySections(user)[0]?.path;
+  const hotelHome = hotelSections(user)[0]?.path;
+  if (persona === "vet" && vetHome) return vetHome;
+  if (persona === "hotel" && hotelHome) return hotelHome;
+  // Sin agenda/módulos spa asignados: no mandar a una ruta que la guía va a rebotar.
+  if (!canAccessPath(role, base, user?.modules)) return vetHome ?? hotelHome ?? base;
+  return base;
+}
+
+/** Chips de inventario que la persona puede operar (alineado con `allowed_inventory_modules`). */
+export function inventoryModulesForUser(
+  user: StaffNavUser | null | undefined,
+): ("spa" | "veterinary" | "hotel")[] {
+  const role = normalizeRole(user?.role);
+  if (role === "cliente") return [];
+  const out: ("spa" | "veterinary" | "hotel")[] = ["spa"];
+  const isAdmin = role === "admin";
+  if (user?.veterinary_enabled && (isAdmin || hasVetCapability(user))) out.push("veterinary");
+  if (user?.hotel_enabled && (isAdmin || hasHotelCapability(user))) out.push("hotel");
+  return out;
 }
 
 export function moduleIdForPath(pathname: string): string | undefined {

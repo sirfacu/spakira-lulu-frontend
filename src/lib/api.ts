@@ -16,21 +16,25 @@ let meCache: {
     needs_pet?: boolean;
     modules?: string[];
     modules_custom?: boolean;
+    veterinary_enabled?: boolean;
+    veterinary_capabilities?: string[];
+    hotel_enabled?: boolean;
+    hotel_capabilities?: string[];
   };
 } | null = null;
 
 export function getApiBase(): string {
   if (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_URL) {
     const baked = String(import.meta.env.VITE_API_URL).replace(/\/$/, "");
-    // No usar localhost horneado cuando el panel ya está en un dominio público.
-    if (
-      baked &&
-      !(
-        typeof window !== "undefined" &&
-        !/^localhost$|^127\.0\.0\.1$/.test(window.location.hostname) &&
-        /localhost|127\.0\.0\.1/.test(baked)
-      )
-    ) {
+    // No usar la URL horneada si el panel ya está en otro host (túnel, demo).
+    let bakedHost = "";
+    try {
+      bakedHost = baked ? new URL(baked).hostname : "";
+    } catch {
+      bakedHost = "";
+    }
+    const pageHost = typeof window !== "undefined" ? window.location.hostname : "";
+    if (baked && (!pageHost || bakedHost === pageHost)) {
       return baked;
     }
   }
@@ -151,7 +155,11 @@ export function isLocalishHostname(hostname: string): boolean {
 
 /** Dev local con nombre bonito (Apache :80 o Vite :9000). Sigue usando JWT en localStorage. */
 export function isLocalDevHostname(hostname: string): boolean {
-  return isLocalishHostname(hostname) || hostname === "dev.spakira.co";
+  return (
+    isLocalishHostname(hostname) ||
+    hostname === "dev.spakira.co" ||
+    hostname.endsWith(".dev.spakira.co")
+  );
 }
 
 function usesSameHostApiPath(hostname: string, port: string): boolean {
@@ -178,7 +186,7 @@ export function networkErrorMessage(raw: string, hostname?: string): string {
   if (isTunnelHostname(host)) {
     return "No se pudo contactar la API. El cierre no debe ir por el túnel de Cloudflare; usá localhost:9000 en esta PC.";
   }
-  if (isLocalishHostname(host) || host === "dev.spakira.co") {
+  if (isLocalDevHostname(host)) {
     return "No se pudo contactar la API. ¿Está corriendo en el puerto 9001? Recargá e intentá de nuevo.";
   }
   return "No se pudo contactar la API. Recargá e intentá de nuevo. Si el servicio ya se cerró, revisá la agenda.";
@@ -365,6 +373,10 @@ export function fetchMe() {
     needs_pet?: boolean;
     modules?: string[];
     modules_custom?: boolean;
+    veterinary_enabled?: boolean;
+    veterinary_capabilities?: string[];
+    hotel_enabled?: boolean;
+    hotel_capabilities?: string[];
     location_ids?: string[];
     locations_all?: boolean;
   }>("/auth/me").then(
@@ -383,7 +395,7 @@ export function logout() {
 
 /**
  * Normaliza URLs de fotos locales (/uploads/…) al API base actual.
- * Deja intactas URLs de S3 / CloudFront.
+ * Deja intactas S3 / CloudFront y paths estáticos del FE (p.ej. /demo-tenants/, /icons/).
  */
 export function resolveMediaUrl(url: string | null | undefined): string {
   if (!url?.trim()) return "";
@@ -391,7 +403,7 @@ export function resolveMediaUrl(url: string | null | undefined): string {
   if (/amazonaws\.com|cloudfront\.net/i.test(trimmed)) return trimmed;
   const match = trimmed.match(/(\/uploads\/.+)$/);
   if (match) return `${getApiBase()}${match[1]}`;
-  if (trimmed.startsWith("/")) return `${getApiBase()}${trimmed}`;
+  // Estáticos del front (Vite public/) — no pasar por /api.
   return trimmed;
 }
 
@@ -460,4 +472,75 @@ export async function uploadBrandingPhoto(file: File): Promise<{ url: string; ke
   }
   const data = (await res.json()) as { url: string; key: string };
   return { ...data, url: resolveMediaUrl(data.url) || data.url };
+}
+
+/** Comprobantes de pago: almacenamiento privado, nunca URL pública. */
+async function postPaymentEvidence(path: string, file: File) {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  const token = getToken();
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  const body = new FormData();
+  body.append("file", file);
+  const res = await fetch(`${getApiBase()}${path}`, {
+    method: "POST",
+    headers,
+    body,
+    credentials: "include",
+  });
+  if (!res.ok) {
+    const j = (await res.json().catch(() => null)) as { detail?: unknown } | null;
+    throw new ApiError(
+      res.status,
+      typeof j?.detail === "string" ? j.detail : "No se pudo subir el comprobante",
+    );
+  }
+  return (await res.json()) as { key: string; uri: string; content_type: string };
+}
+
+export type EvidenceView = { url: string; isPdf: boolean };
+
+/** Devuelve el archivo para mostrarlo en la misma ventana (quien lo usa libera la URL). */
+async function openPrivateEvidence(path: string): Promise<EvidenceView> {
+  const headers: Record<string, string> = {};
+  const token = getToken();
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  const res = await fetch(`${getApiBase()}${path}`, { headers, credentials: "include" });
+  if (!res.ok) throw new ApiError(res.status, "No se pudo abrir el comprobante");
+  const blob = await res.blob();
+  return { url: URL.createObjectURL(blob), isPdf: blob.type === "application/pdf" };
+}
+
+const appointmentEvidencePath = (id: string) =>
+  `/appointments/${encodeURIComponent(id)}/payment-evidence`;
+
+export async function uploadPaymentEvidence(appointmentId: string, file: File) {
+  return postPaymentEvidence(appointmentEvidencePath(appointmentId), file);
+}
+
+export async function openPaymentEvidence(appointmentId: string) {
+  return openPrivateEvidence(appointmentEvidencePath(appointmentId));
+}
+
+/** Venta sin cita (mostrador): se sube antes de crear la venta. */
+export async function uploadSaleEvidence(file: File) {
+  return postPaymentEvidence("/sales/payment-evidence", file);
+}
+
+/** Valores antiguos (URL pública) se abren directo; las claves privadas, con sesión. */
+export async function openSaleEvidence(
+  saleId: string,
+  stored: string,
+): Promise<EvidenceView | null> {
+  const value = stored.trim();
+  // http(s) o ruta relativa del sitio; nunca otros esquemas (javascript:, data:).
+  if (/^(https?:\/\/|\/(?!\/))/i.test(value)) {
+    window.open(resolveMediaUrl(value), "_blank", "noopener,noreferrer");
+    return null;
+  }
+  return openPrivateEvidence(`/sales/${encodeURIComponent(saleId)}/payment-evidence`);
+}
+
+/** Comprobante de un ticket de caja. La clave suelta no se pide. */
+export async function openTicketEvidence(ticketId: string): Promise<EvidenceView> {
+  return openPrivateEvidence(`/ventas/tickets/${encodeURIComponent(ticketId)}/payment-evidence`);
 }

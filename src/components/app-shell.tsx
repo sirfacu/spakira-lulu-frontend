@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ComponentType } from "react";
 import { Link, useRouterState, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -18,39 +18,173 @@ import {
   LogOut,
   Bell,
   Shield,
+  Stethoscope,
+  ChevronDown,
+  Home,
+  BedDouble,
+  ListChecks,
+  CircleHelp,
+  Route as RouteIcon,
 } from "lucide-react";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { consumeAccessDenied } from "@/lib/access-denied";
 import { BrandMark, PawIcon } from "@/components/brand";
 import { logout as apiLogout, resolveMediaUrl } from "@/lib/api";
-import { canAccessPath, normalizeRole, panelNavLabel, sortPanelNavPaths } from "@/lib/roles";
+import {
+  OWNER_HOME_PATH,
+  RUTAS_PATH,
+  canAccessAyuda,
+  canAccessPath,
+  canAccessRutas,
+  hotelSections,
+  isPanelNavVisible,
+  normalizeRole,
+  panelNavLabel,
+  prioritizeModuleBlocks,
+  sortPanelNavPaths,
+  veterinarySections,
+} from "@/lib/roles";
 import { markNotificationsRead, notificationsQuery, getBusinessSettings } from "@/lib/spa-queries";
 import { initials, shortDate, time } from "@/lib/format";
 import { EmacCredit } from "@/components/emac-credit";
+import { OwnerAccountMenu } from "@/components/owner-account-menu";
+import { OwnerTabBar } from "@/components/owner-tab-bar";
+import { PwaInstallItem } from "@/components/pwa-install-item";
+import { applyPanelNavOrder } from "@/lib/panel-nav-order";
+import { isOwnerApp } from "@/lib/owner-app";
+import { OWNER_TIMELINE_PATH, showOwnerTimelineNav } from "@/lib/owner-timeline";
+import { AYUDA_PATH } from "@/lib/help-flujos";
 
 const NAV = [
-  { to: "/panel", label: "Dashboard", icon: LayoutDashboard },
-  { to: "/panel/agenda", label: "Agenda", icon: CalendarDays },
-  { to: "/panel/ventas", label: "Ventas", icon: ShoppingBag },
-  { to: "/panel/inventario", label: "Inventario", icon: Boxes },
-  { to: "/panel/mascotas", label: "Mascotas", icon: Dog },
-  { to: "/panel/propietarios", label: "Usuarios", icon: Users },
-  { to: "/panel/personal", label: "Staff", icon: UserCog },
-  { to: "/panel/precios", label: "Servicios", icon: Tags },
-  { to: "/panel/reportes", label: "Reportes", icon: BarChart3 },
-  { to: "/panel/promociones", label: "Promociones", icon: Percent },
-  { to: "/panel/configuracion", label: "Configuración", icon: Settings },
-  { to: "/panel/permisos", label: "Roles y permisos", icon: Shield },
+  { id: "dashboard", to: "/panel", label: "Dashboard", icon: LayoutDashboard },
+  { id: "agenda", to: "/panel/agenda", label: "Agenda", icon: CalendarDays },
+  { id: "ventas", to: "/panel/ventas", label: "Ventas", icon: ShoppingBag },
+  { id: "inventario", to: "/panel/inventario", label: "Inventario", icon: Boxes },
+  { id: "mascotas", to: "/panel/mascotas", label: "Mascotas", icon: Dog },
+  { id: "propietarios", to: "/panel/propietarios", label: "Usuarios", icon: Users },
+  { id: "personal", to: "/panel/personal", label: "Staff", icon: UserCog },
+  { id: "precios", to: "/panel/precios", label: "Servicios", icon: Tags },
+  { id: "reportes", to: "/panel/reportes", label: "Reportes", icon: BarChart3 },
+  { id: "promociones", to: "/panel/promociones", label: "Promociones", icon: Percent },
+  { id: "configuracion", to: "/panel/configuracion", label: "Configuración", icon: Settings },
+  { id: "permisos", to: "/panel/permisos", label: "Roles y permisos", icon: Shield },
 ] as const;
+
+type NavLinkItem = {
+  id: string;
+  to: (typeof NAV)[number]["to"];
+  label: string;
+  icon: (typeof NAV)[number]["icon"];
+};
+type NavBlock = { id: string; kind: "link"; item: NavLinkItem } | { id: string; kind: "module" };
+
+function ModuleExpandableNav({
+  title,
+  icon: Icon,
+  sections,
+  pathname,
+  onNavigate,
+  activePrefix,
+}: {
+  title: string;
+  icon: ComponentType<{ className?: string }>;
+  sections: { path: string; label: string; group?: string }[];
+  pathname: string;
+  onNavigate: () => void;
+  activePrefix: string;
+}) {
+  const here =
+    pathname === activePrefix ||
+    pathname.startsWith(`${activePrefix}/`) ||
+    sections.some((section) => pathname === section.path);
+  const [expanded, setExpanded] = useState(here);
+  useEffect(() => {
+    if (here) setExpanded(true);
+  }, [here]);
+  if (!sections.length) return null;
+  const menuId = `nav-module-${activePrefix.replace(/\W+/g, "-")}`;
+  const top = sections.filter((s) => !s.group);
+  const config = sections.filter((s) => s.group === "config");
+  const linkClass = (active: boolean, nested = false) =>
+    cn(
+      "flex items-center rounded-xl py-2 pr-3.5 text-sm font-medium transition-all duration-200",
+      nested ? "pl-14" : "pl-11",
+      active
+        ? "bg-primary text-primary-foreground shadow-soft"
+        : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+    );
+  return (
+    <div className="pt-1">
+      <button
+        type="button"
+        className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm font-medium text-sidebar-foreground hover:bg-sidebar-accent"
+        aria-expanded={expanded}
+        aria-controls={menuId}
+        onClick={() => setExpanded((value) => !value)}
+      >
+        <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden />
+        <span className="truncate">{title}</span>
+        <ChevronDown
+          aria-hidden
+          className={cn("ml-auto h-4 w-4 shrink-0 transition-transform", expanded && "rotate-180")}
+        />
+      </button>
+      {expanded ? (
+        <div id={menuId} role="group" aria-label={title}>
+          {top.map((section) => {
+            const active = pathname === section.path;
+            return (
+              <Link
+                key={section.path}
+                to={section.path}
+                onClick={onNavigate}
+                aria-current={active ? "page" : undefined}
+                className={linkClass(active)}
+              >
+                <span className="truncate">{section.label}</span>
+              </Link>
+            );
+          })}
+          {config.length ? (
+            <div role="group" aria-label="Configuración" className="pt-1">
+              <p className="px-3 pl-11 py-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Configuración
+              </p>
+              {config.map((section) => {
+                const active = pathname === section.path || pathname.startsWith(`${section.path}/`);
+                return (
+                  <Link
+                    key={section.path}
+                    to={section.path}
+                    onClick={onNavigate}
+                    aria-current={active ? "page" : undefined}
+                    className={linkClass(active, true)}
+                  >
+                    <span className="truncate">{section.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 export function AppShell({
   title,
   subtitle,
   actions,
+  immersive = false,
   children,
 }: {
   title: string;
   subtitle?: string;
   actions?: React.ReactNode;
+  /** En celular el contenido empieza arriba de todo y el encabezado flota sobre él. */
+  immersive?: boolean;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -66,7 +200,7 @@ export function AppShell({
     ? []
     : needsPet
       ? NAV.filter((item) => item.to === "/panel/mascotas")
-      : NAV.filter((item) => canAccessPath(role, item.to, user?.modules));
+      : NAV.filter((item) => isPanelNavVisible(user, item.to));
   const nav = sortPanelNavPaths(
     allowedNav.map((item) => item.to),
     role,
@@ -75,12 +209,33 @@ export function AppShell({
     if (!item) return [];
     return [{ ...item, label: panelNavLabel(item.to, role) }];
   });
+  // Dueño con hotel y/o vet ON: timeline "Mis servicios" (C). Con solo spa sería duplicado de Mi agenda.
+  const showOwnerTimeline = !profileLocked && !needsPet && showOwnerTimelineNav(user);
+  const ownerApp = isOwnerApp(user);
+  const showOwnerHome = ownerApp && canAccessPath(role, OWNER_HOME_PATH, user?.modules);
+  const vetSections = veterinarySections(user);
+  const hotelNavSections = hotelSections(user);
+  const showRutas = !profileLocked && !needsPet && canAccessRutas(user);
+  const showAyuda = !profileLocked && !needsPet && canAccessAyuda(role);
   const qc = useQueryClient();
   const notifs = useQuery(notificationsQuery);
   const business = useQuery({
     queryKey: ["business-settings"],
     queryFn: getBusinessSettings,
   });
+  // Orden guardado en Config → Inicio: se aplica DESPUÉS del filtro de permisos.
+  // Veterinaria y Hotel se mueven como un bloque (subítems fijos). Cliente conserva su orden propio.
+  const navBlocks: NavBlock[] = [
+    ...nav.map((item) => ({ id: item.id, kind: "link" as const, item })),
+    ...(vetSections.length ? [{ id: "veterinaria", kind: "module" as const }] : []),
+    ...(hotelNavSections.length ? [{ id: "hotel", kind: "module" as const }] : []),
+    ...(showRutas ? [{ id: "rutas", kind: "module" as const }] : []),
+  ];
+  // Staff Corte 2 (mock A): persona de oficio ve su módulo primero y solo su núcleo spa.
+  const orderedNavBlocks =
+    role === "cliente"
+      ? navBlocks
+      : prioritizeModuleBlocks(user, applyPanelNavOrder(navBlocks, business.data?.panel_nav_order));
   const unread = notifs.data?.unread_count ?? 0;
 
   const readMut = useMutation({
@@ -89,6 +244,12 @@ export function AppShell({
       await qc.invalidateQueries({ queryKey: ["notifications"] });
     },
   });
+
+  // Una guía de ruta rebotó a esta persona: aviso único (mismo texto en todas las guías).
+  useEffect(() => {
+    const denied = consumeAccessDenied();
+    if (denied) toast.message(denied, { duration: 8000 });
+  }, [pathname]);
 
   useEffect(() => {
     if (!notifOpen) return;
@@ -112,7 +273,13 @@ export function AppShell({
   };
 
   return (
-    <div className="spa-canvas min-h-[calc(100svh-var(--env-banner-height,0px))] overflow-x-hidden bg-background">
+    <div className="spa-canvas min-h-[calc(100svh-var(--env-banner-height,0px))] overflow-x-clip bg-background">
+      <a
+        href="#contenido-principal"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-[calc(var(--env-banner-height,0px)+0.75rem)] focus:z-50 focus:rounded-xl focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-primary-foreground"
+      >
+        Saltar al contenido
+      </a>
       {open ? (
         <button
           aria-label="Cerrar menú"
@@ -128,7 +295,7 @@ export function AppShell({
           "lg:translate-x-0",
         )}
       >
-        <div className="flex items-center justify-between gap-2 px-4 py-4">
+        <div className="flex items-center justify-between gap-2 px-4 py-2.5 lg:py-4">
           <Link
             to="/home"
             onClick={() => setOpen(false)}
@@ -157,30 +324,136 @@ export function AppShell({
         </div>
         <div className="gold-rule mx-5" />
 
-        <nav className="mt-4 flex-1 space-y-1 overflow-y-auto px-3 pb-6">
-          {nav.map((item) => {
+        <nav
+          aria-label="Menú del panel"
+          className="scroll-hint-y mt-3 min-h-0 flex-1 space-y-0.5 overflow-y-auto px-3 pb-8 lg:mt-4 lg:space-y-1 lg:pb-6"
+        >
+          {showOwnerHome ? (
+            <Link
+              to={OWNER_HOME_PATH}
+              onClick={() => setOpen(false)}
+              aria-current={pathname === OWNER_HOME_PATH ? "page" : undefined}
+              className={cn(
+                "group flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all duration-200",
+                pathname === OWNER_HOME_PATH
+                  ? "bg-primary text-primary-foreground shadow-soft"
+                  : "text-sidebar-foreground hover:translate-x-0.5 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+              )}
+            >
+              <Home className="h-[18px] w-[18px] shrink-0" aria-hidden />
+              <span className="truncate">Inicio</span>
+            </Link>
+          ) : null}
+          {showOwnerTimeline ? (
+            <Link
+              to={OWNER_TIMELINE_PATH}
+              onClick={() => setOpen(false)}
+              aria-current={pathname === OWNER_TIMELINE_PATH ? "page" : undefined}
+              className={cn(
+                "group flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all duration-200",
+                pathname === OWNER_TIMELINE_PATH
+                  ? "bg-primary text-primary-foreground shadow-soft"
+                  : "text-sidebar-foreground hover:translate-x-0.5 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+              )}
+            >
+              <ListChecks className="h-[18px] w-[18px] shrink-0" />
+              <span className="truncate">Mis servicios</span>
+            </Link>
+          ) : null}
+          {orderedNavBlocks.map((block) => {
+            if (block.kind === "module") {
+              if (block.id === "rutas") {
+                const active = pathname === RUTAS_PATH || pathname.startsWith(`${RUTAS_PATH}/`);
+                return (
+                  <div key="rutas">
+                    <Link
+                      to={RUTAS_PATH}
+                      onClick={() => setOpen(false)}
+                      aria-current={active ? "page" : undefined}
+                      className={cn(
+                        "group flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all duration-200",
+                        active
+                          ? "bg-primary text-primary-foreground shadow-soft"
+                          : "text-sidebar-foreground hover:translate-x-0.5 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                      )}
+                    >
+                      <RouteIcon className="h-[18px] w-[18px] shrink-0" aria-hidden />
+                      <span className="truncate">Rutas</span>
+                    </Link>
+                  </div>
+                );
+              }
+              return block.id === "veterinaria" ? (
+                <ModuleExpandableNav
+                  key="veterinaria"
+                  title="Veterinaria"
+                  icon={Stethoscope}
+                  sections={vetSections}
+                  pathname={pathname}
+                  onNavigate={() => setOpen(false)}
+                  activePrefix="/panel/veterinaria"
+                />
+              ) : (
+                <ModuleExpandableNav
+                  key="hotel"
+                  title="Hotel"
+                  icon={BedDouble}
+                  sections={hotelNavSections}
+                  pathname={pathname}
+                  onNavigate={() => setOpen(false)}
+                  activePrefix="/panel/hotel"
+                />
+              );
+            }
+            const { item } = block;
             const active =
               item.to === "/panel" ? pathname === "/panel" : pathname.startsWith(item.to);
             return (
-              <Link
-                key={item.to}
-                to={item.to}
-                onClick={() => setOpen(false)}
-                className={cn(
-                  "group flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all duration-200",
-                  active
-                    ? "bg-primary text-primary-foreground shadow-soft"
-                    : "text-sidebar-foreground hover:translate-x-0.5 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                )}
-              >
-                <item.icon className="h-[18px] w-[18px] shrink-0" />
-                <span className="truncate">{item.label}</span>
-              </Link>
+              <div key={item.to}>
+                <Link
+                  to={item.to}
+                  onClick={() => setOpen(false)}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "group flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all duration-200",
+                    active
+                      ? "bg-primary text-primary-foreground shadow-soft"
+                      : "text-sidebar-foreground hover:translate-x-0.5 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                  )}
+                >
+                  <item.icon className="h-[18px] w-[18px] shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                </Link>
+              </div>
             );
           })}
         </nav>
 
-        <div className="paw-pattern m-3 overflow-hidden rounded-2xl bg-blush/60 p-4">
+        {showAyuda ? (
+          <div className="shrink-0 px-3 pb-1">
+            <Link
+              to={AYUDA_PATH}
+              onClick={() => setOpen(false)}
+              aria-current={
+                pathname === AYUDA_PATH || pathname.startsWith(`${AYUDA_PATH}/`)
+                  ? "page"
+                  : undefined
+              }
+              className={cn(
+                "group flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all duration-200",
+                pathname === AYUDA_PATH || pathname.startsWith(`${AYUDA_PATH}/`)
+                  ? "bg-primary text-primary-foreground shadow-soft"
+                  : "text-sidebar-foreground hover:translate-x-0.5 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+              )}
+            >
+              <CircleHelp className="h-[18px] w-[18px] shrink-0" aria-hidden />
+              <span className="truncate">Ayuda</span>
+            </Link>
+          </div>
+        ) : null}
+        <PwaInstallItem />
+
+        <div className="paw-pattern m-3 hidden overflow-hidden rounded-2xl bg-blush/60 p-4 lg:[@media(min-height:56rem)]:block">
           <div className="relative">
             <PawIcon className="h-5 w-5 text-accent" />
             <p className="mt-2 text-sm font-semibold text-blush-foreground">Consentimos con amor</p>
@@ -191,7 +464,7 @@ export function AppShell({
           </div>
         </div>
 
-        <div className="mx-3 mb-2 flex items-center gap-3 rounded-xl bg-sidebar-accent/40 px-3.5 py-2.5">
+        <div className="mx-3 mb-2 mt-1 flex items-center gap-3 rounded-xl bg-sidebar-accent/40 px-3 py-2 lg:mt-0 lg:px-3.5 lg:py-2.5">
           {resolveMediaUrl(user?.photo_url) ? (
             <img
               src={resolveMediaUrl(user?.photo_url)}
@@ -203,49 +476,75 @@ export function AppShell({
               {initials(user?.full_name || user?.email || "?")}
             </span>
           )}
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium text-sidebar-foreground">
               {user?.full_name || user?.email}
             </p>
             {user?.full_name ? (
-              <p className="truncate text-xs text-muted-foreground">{user?.email}</p>
+              <p className="hidden truncate text-xs text-muted-foreground lg:block">
+                {user?.email}
+              </p>
             ) : null}
           </div>
+          <button
+            type="button"
+            onClick={signOut}
+            aria-label="Cerrar sesión"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive lg:hidden"
+          >
+            <LogOut className="h-[18px] w-[18px]" aria-hidden />
+          </button>
         </div>
         <button
           onClick={signOut}
-          className="mx-3 mb-4 flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+          className="mx-3 mb-4 hidden items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive lg:flex"
         >
           <LogOut className="h-[18px] w-[18px]" />
           Cerrar sesión
         </button>
-        <EmacCredit className="mx-3 mb-4 px-1" />
+        <EmacCredit className="mx-3 mb-4 hidden px-1 lg:block" />
       </aside>
 
-      <div className="min-w-0 lg:pl-[268px]">
-        <header className="sticky top-[var(--env-banner-height,0px)] z-20 border-b border-border/70 bg-background/80 backdrop-blur-xl">
+      <div className="relative min-w-0 lg:pl-[268px]">
+        <header
+          className={cn(
+            "z-20 border-border/70 lg:sticky lg:top-[var(--env-banner-height,0px)] lg:border-b lg:bg-background/80 lg:backdrop-blur-xl",
+            immersive
+              ? "absolute inset-x-0 top-0 lg:inset-x-auto"
+              : "sticky top-[var(--env-banner-height,0px)] border-b bg-background/80 backdrop-blur-xl",
+          )}
+        >
           <div className="flex items-center gap-3 px-4 py-3.5 sm:px-6">
-            <button
-              onClick={() => setOpen(true)}
-              className="rounded-xl border border-border bg-card p-2.5 text-primary shadow-soft lg:hidden"
-              aria-label="Abrir menú"
-            >
-              <Menu className="h-4 w-4" />
-            </button>
-            <div className="min-w-0 flex-1">
+            {ownerApp ? null : (
+              <button
+                onClick={() => setOpen(true)}
+                className="rounded-xl border border-border bg-card p-2.5 text-primary shadow-soft lg:hidden"
+                aria-label="Abrir menú"
+              >
+                <Menu className="h-4 w-4" />
+              </button>
+            )}
+            <div className={cn("min-w-0 flex-1", immersive && "max-lg:sr-only")}>
               <h1 className="truncate font-display text-xl font-bold text-primary sm:text-2xl">
                 {title}
               </h1>
               {subtitle ? (
-                <p className="truncate text-xs text-muted-foreground sm:text-sm">{subtitle}</p>
+                <p
+                  className={cn(
+                    "text-xs text-muted-foreground sm:text-sm",
+                    ownerApp ? "line-clamp-2 lg:line-clamp-1" : "truncate",
+                  )}
+                >
+                  {subtitle}
+                </p>
               ) : null}
             </div>
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="ml-auto flex shrink-0 items-center gap-2">
               {actions}
               <div ref={notifRef} className="relative">
                 <button
                   type="button"
-                  className="relative grid h-10 w-10 place-items-center rounded-xl border border-border bg-card text-muted-foreground shadow-soft"
+                  className="relative grid h-11 w-11 place-items-center rounded-xl border border-border bg-card text-muted-foreground shadow-soft"
                   aria-label="Notificaciones"
                   aria-expanded={notifOpen}
                   onClick={() => {
@@ -278,13 +577,21 @@ export function AppShell({
                                 n.kind === "reschedule_result"
                               ) {
                                 navigate({ to: "/panel/agenda" });
+                              } else if (n.kind === "hotel_request") {
+                                navigate({ to: "/panel/hotel" });
+                              } else if (n.kind === "hotel_plan_request") {
+                                navigate({ to: "/panel/ventas" });
+                              } else if (n.kind === "hotel_request_result") {
+                                navigate({ to: "/panel/precios" });
                               }
                             }}
                           >
                             <p className="break-words font-medium text-foreground">{n.title}</p>
                             <p className="mt-0.5 break-words text-muted-foreground">{n.body}</p>
                             <p className="mt-1 text-[10px] text-muted-foreground">
-                              {n.created_at ? `${shortDate(n.created_at)} ${time(n.created_at)}` : ""}
+                              {n.created_at
+                                ? `${shortDate(n.created_at)} ${time(n.created_at)}`
+                                : ""}
                             </p>
                           </button>
                         </li>
@@ -296,14 +603,26 @@ export function AppShell({
                   </div>
                 ) : null}
               </div>
+              {ownerApp ? <OwnerAccountMenu /> : null}
             </div>
           </div>
         </header>
 
-        <main className="min-w-0 px-4 py-6 sm:px-6 sm:py-8">
-          <div className="mx-auto min-w-0 max-w-[1400px] animate-in fade-in duration-500">{children}</div>
+        <main
+          id="contenido-principal"
+          tabIndex={-1}
+          className={cn(
+            "min-w-0 px-4 py-6 sm:px-6 sm:py-8",
+            immersive && "max-lg:pt-0",
+            ownerApp && "max-lg:pb-32",
+          )}
+        >
+          <div className="mx-auto min-w-0 max-w-[1400px] animate-in fade-in duration-500">
+            {children}
+          </div>
         </main>
       </div>
+      <OwnerTabBar user={user} />
     </div>
   );
 }

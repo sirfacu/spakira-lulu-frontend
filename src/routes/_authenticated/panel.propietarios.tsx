@@ -1,3 +1,4 @@
+import { pageTitle } from "@/lib/page-title";
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, useRouteContext } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -22,7 +23,7 @@ import {
   type Owner,
   type AppUser,
 } from "@/lib/spa-queries";
-import { cop, initials, shortDate, statusMeta, time } from "@/lib/format";
+import { appointmentStatusMeta, cop, initials, shortDate, time } from "@/lib/format";
 import { requirePathAccess } from "@/lib/route-access";
 import { displayRole, isActiveSale, normalizeRole, permissionsFor } from "@/lib/roles";
 import { ApiError, resolveMediaUrl } from "@/lib/api";
@@ -34,9 +35,9 @@ import { LoyaltyCard } from "@/components/loyalty-card";
 
 export const Route = createFileRoute("/_authenticated/panel/propietarios")({
   beforeLoad: requirePathAccess("/panel/propietarios"),
-  head: ({ context }) => {
-    const cliente = normalizeRole(context.user?.role) === "cliente";
-    const title = cliente ? "Mi perfil | Spa Kira" : "Usuarios | Spa Kira";
+  head: ({ match }) => {
+    const cliente = normalizeRole(match.context.user?.role) === "cliente";
+    const title = cliente ? pageTitle("Mi perfil") : pageTitle("Usuarios");
     return {
       meta: [
         { title },
@@ -416,7 +417,7 @@ function Propietarios() {
 
               <div className="mt-4 rounded-2xl border border-border p-4">
                 <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Facturación electrónica (prep DIAN)
+                  Datos para facturación electrónica
                 </p>
                 <dl className="mt-2 grid gap-2 text-sm sm:grid-cols-2">
                   <div>
@@ -442,7 +443,7 @@ function Propietarios() {
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-muted-foreground">Email factura</dt>
+                    <dt className="text-muted-foreground">Correo para comprobantes</dt>
                     <dd>{selected.invoice_email || "—"}</dd>
                   </div>
                 </dl>
@@ -482,7 +483,7 @@ function Propietarios() {
                 {visitsOf(selected.id)
                   .slice(0, 5)
                   .map((a) => {
-                    const meta = statusMeta(a.status);
+                    const meta = appointmentStatusMeta(a.status, a.paid_at);
                     return (
                       <li
                         key={a.id}
@@ -620,7 +621,7 @@ function Propietarios() {
               />
             </div>
             <div className="space-y-2">
-              <Label>Email facturación</Label>
+              <Label>Correo para comprobantes</Label>
               <Input
                 value={form.invoice_email}
                 onChange={(e) => setForm((f) => ({ ...f, invoice_email: e.target.value }))}

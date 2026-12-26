@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   PANEL_MODULES,
+  RUTAS_PATH,
+  canAccessRutas,
   canAccessPath,
   canCancelAppointment,
   displayRole,
@@ -15,6 +17,10 @@ import {
   editableAppointmentStatuses,
   isActiveSale,
   sortPanelNavPaths,
+  canFilterVeterinaryAgenda,
+  canWriteClinicalNotes,
+  hotelSections,
+  veterinarySections,
 } from "../roles";
 
 describe("roles", () => {
@@ -28,7 +34,7 @@ describe("roles", () => {
   it("homes by role", () => {
     expect(homeForRole("admin")).toBe("/panel");
     expect(homeForRole("colaborador")).toBe("/panel/agenda");
-    expect(homeForRole("cliente")).toBe("/panel/precios");
+    expect(homeForRole("cliente")).toBe("/panel/inicio");
   });
 
   it("labels colaborador as Staff", () => {
@@ -181,5 +187,94 @@ describe("roles", () => {
     expect(permissionsFor("cliente").canViewSalesAnalytics).toBe(false);
     expect(permissionsFor("colaborador").canViewSalesAnalytics).toBe(false);
     expect(permissionsFor("colaborador").maskOwnerPii).toBe(true);
+  });
+
+  it("hides veterinary until the module is on and the person has a capability", () => {
+    expect(veterinarySections({ role: "admin", veterinary_enabled: false })).toEqual([]);
+    expect(
+      veterinarySections({
+        role: "colaborador",
+        veterinary_enabled: true,
+        veterinary_capabilities: [],
+      }),
+    ).toEqual([]);
+    expect(
+      veterinarySections({ role: "admin", veterinary_enabled: true }).map((section) => section.id),
+    ).toEqual(["consultas", "ordenes", "hospitalizacion", "tarifas", "plantillas"]);
+    expect(
+      veterinarySections({
+        role: "colaborador",
+        veterinary_enabled: true,
+        veterinary_capabilities: ["vet.schedule"],
+      }).map((section) => section.id),
+    ).toEqual(["hospitalizacion"]);
+    expect(
+      veterinarySections({
+        role: "colaborador",
+        veterinary_enabled: true,
+        veterinary_capabilities: ["vet.exam"],
+      }).map((section) => section.id),
+    ).toEqual(["consultas", "ordenes", "hospitalizacion"]);
+    expect(
+      canFilterVeterinaryAgenda({
+        role: "colaborador",
+        veterinary_enabled: true,
+        veterinary_capabilities: [],
+      }),
+    ).toBe(true);
+    expect(canFilterVeterinaryAgenda({ role: "admin", veterinary_enabled: true })).toBe(true);
+    expect(canFilterVeterinaryAgenda({ role: "cliente", veterinary_enabled: true })).toBe(false);
+    expect(canWriteClinicalNotes({ role: "admin" })).toBe(true);
+    expect(
+      canWriteClinicalNotes({ role: "colaborador", veterinary_capabilities: ["vet.write"] }),
+    ).toBe(true);
+    expect(
+      canWriteClinicalNotes({ role: "colaborador", veterinary_capabilities: ["vet.exam"] }),
+    ).toBe(false);
+    expect(canAccessPath("admin", "/panel/agenda")).toBe(true);
+  });
+
+  it("Rutas es menú de primer nivel: requiere hotel ON y hotel.operate (colaborador)", () => {
+    expect(RUTAS_PATH).toBe("/panel/rutas");
+    expect(canAccessRutas({ role: "admin", hotel_enabled: false })).toBe(false);
+    expect(canAccessRutas({ role: "admin", hotel_enabled: true })).toBe(true);
+    expect(canAccessRutas({ role: "cliente", hotel_enabled: true })).toBe(false);
+    expect(
+      canAccessRutas({ role: "colaborador", hotel_enabled: true, hotel_capabilities: [] }),
+    ).toBe(false);
+    expect(
+      canAccessRutas({
+        role: "colaborador",
+        hotel_enabled: true,
+        hotel_capabilities: ["hotel.operate"],
+      }),
+    ).toBe(true);
+    const ids: string[] = hotelSections({ role: "admin", hotel_enabled: true }).map((s) => s.id);
+    expect(ids).not.toContain("rutas");
+  });
+
+  it("expands hotel nav when module is on", () => {
+    expect(hotelSections({ role: "admin", hotel_enabled: false })).toEqual([]);
+    expect(
+      hotelSections({ role: "admin", hotel_enabled: true }).map((s) => s.id),
+    ).toEqual(["ocupacion", "habitaciones", "plantillas"]);
+    expect(
+      hotelSections({ role: "admin", hotel_enabled: true }).find((s) => s.id === "plantillas")
+        ?.path,
+    ).toBe("/panel/hotel/configuracion/plantillas");
+    expect(
+      hotelSections({
+        role: "colaborador",
+        hotel_enabled: true,
+        hotel_capabilities: ["hotel.operate"],
+      }).map((s) => s.id),
+    ).toEqual(["ocupacion"]);
+    expect(
+      hotelSections({
+        role: "colaborador",
+        hotel_enabled: true,
+        hotel_capabilities: [],
+      }),
+    ).toEqual([]);
   });
 });

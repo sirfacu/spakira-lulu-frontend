@@ -1,0 +1,47 @@
+# Deploy real front a ECR/ECS. Solo main + disparo manual.
+name: Deploy AWS
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Escribí deploy para confirmar deploy real a AWS"
+        required: true
+        type: string
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    if: github.ref == 'refs/heads/main' && github.event.inputs.confirm == 'deploy'
+    env:
+      COMPONENT: front
+      MODE: deploy
+      REPO_DIR: ${{ github.workspace }}
+      CI_REF: ${{ github.ref }}
+      VITE_API_URL: https://spakira.e-mac.co/api
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Gates rápidos
+        run: |
+          bash scripts/ci/ci-secret-scan.sh
+          bash scripts/ci/ci-unit-tests.sh
+
+      - name: Deploy MODE=deploy
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+          AWS_DEFAULT_REGION: us-east-1
+          SKIP_ASSUME_ROLE: "1"
+        run: MODE=deploy COMPONENT=front bash scripts/ci/ci-deploy.sh

@@ -1,9 +1,16 @@
+import { homeTitle } from "@/lib/page-title";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Fragment, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Bath, Scissors, Sparkles, Heart, Smile, Clock, Instagram, Facebook } from "lucide-react";
 import { BrandMark, PawIcon, LOGO_SRC } from "@/components/brand";
-import { resolveMediaUrl } from "@/lib/api";
+import { api, fetchMe, logout, mayHaveSession, resolveMediaUrl } from "@/lib/api";
+import {
+  homeModuleChips,
+  homeModuleLabel,
+  servicesForHomeModule,
+  type HomeModule,
+} from "@/lib/home-module-chips";
 import { ServiceDetailDialog } from "@/components/service-detail-dialog";
 import { ChipRail } from "@/components/home-chip-rail";
 import { SocialEmbed } from "@/components/social-embed";
@@ -28,10 +35,9 @@ import {
   type HomeNewsItem,
   type Service,
 } from "@/lib/spa-queries";
-import { servicePriceHeadline, servicePriceNote } from "@/lib/service-pricing";
-import { fetchMe, logout, mayHaveSession } from "@/lib/api";
+import { servicePriceHeadlineForHome, servicePriceNote } from "@/lib/service-pricing";
 import { sanitizePreviewHtml } from "@/lib/sanitize-html";
-import { homeForRole, permissionsFor } from "@/lib/roles";
+import { homeForUser, permissionsFor } from "@/lib/roles";
 import { normalizeSectionOrder } from "@/lib/home-sections";
 import { normalizeHomeHero } from "@/lib/home-hero";
 import { identityLineColorStyle, identityToneClassName } from "@/lib/identity-styles";
@@ -44,13 +50,13 @@ const TIKTOK_URL = "https://www.tiktok.com/@spa.kira.luxury.pe";
 export const Route = createFileRoute("/home")({
   head: () => ({
     meta: [
-      { title: "Spa Kira | Grooming canino y felino de lujo" },
+      { title: homeTitle() },
       {
         name: "description",
         content:
           "Baño, corte, deslanado y spa completo para perros y gatos en Bogotá. Consulta precios y agenda con Spa Kira.",
       },
-      { property: "og:title", content: "Spa Kira | Grooming canino y felino de lujo" },
+      { property: "og:title", content: homeTitle() },
       {
         property: "og:description",
         content: "Baño, corte, deslanado y spa completo para perros y gatos. Precios y agenda.",
@@ -93,14 +99,32 @@ function Landing() {
     queryFn: getPublicHomeContent,
     retry: false,
   });
-  const publicServices = services.filter((s) => {
-    if (!s.is_public) return false;
-    if (!s.publish_at) return true;
-    return new Date(s.publish_at).getTime() <= Date.now();
+  const modules = useQuery({
+    queryKey: ["modules", "public"],
+    queryFn: () => api<{ veterinary: boolean; hotel: boolean }>("/modules/public", { auth: false }),
+    retry: false,
   });
+  const veterinaryOn = modules.data?.veterinary === true;
+  const hotelOn = modules.data?.hotel === true;
+  const [homeModule, setHomeModule] = useState<HomeModule>("spa");
+  const selectedModule: HomeModule =
+    homeModule === "veterinary" && veterinaryOn
+      ? "veterinary"
+      : homeModule === "hotel" && hotelOn
+        ? "hotel"
+        : "spa";
+  const publicServices = servicesForHomeModule(
+    services.filter((s) => {
+      if (!s.is_public) return false;
+      if (!s.publish_at) return true;
+      return new Date(s.publish_at).getTime() <= Date.now();
+    }),
+    selectedModule,
+  );
+  const moduleChips = homeModuleChips(veterinaryOn, hotelOn);
   const perms = permissionsFor(me.data?.role);
   const staff = perms.isStaff;
-  const panelTo = homeForRole(me.data?.role);
+  const panelTo = homeForUser(me.data);
   const { data: bizLegal } = usePublicBusiness();
   const privacyHref = resolveLegalHref(bizLegal?.privacy_url, DEFAULT_PRIVACY_PATH);
   const termsHref = resolveLegalHref(bizLegal?.terms_url, DEFAULT_TERMS_PATH);
@@ -305,14 +329,42 @@ function Landing() {
             Servicios
           </h2>
           <p className="mx-auto mt-3 max-w-lg text-sm text-muted-foreground">
-            El valor se confirma al llegar, según la mascota.
+            {selectedModule === "hotel"
+              ? "El valor final puede incluir temporada y reglas del hotel."
+              : selectedModule === "veterinary"
+                ? "El valor de referencia se confirma en recepción."
+                : "El valor se confirma al llegar, según la mascota."}
           </p>
           <div className="gold-rule mx-auto mt-4 max-w-xs" />
         </div>
 
+        {moduleChips.length > 1 ? (
+          <div className="mt-8 flex flex-wrap justify-center gap-2" role="group" aria-label="Módulo">
+            {moduleChips.map((id) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={selectedModule === id}
+                className={`rounded-full border px-3 py-1 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  selectedModule === id
+                    ? "border-accent bg-accent/15"
+                    : "border-border text-muted-foreground"
+                }`}
+                onClick={() => setHomeModule(id)}
+              >
+                {homeModuleLabel(id)}
+              </button>
+            ))}
+          </div>
+        ) : null}
+
         {publicServices.length === 0 ? (
           <p className="mt-10 text-center text-sm text-muted-foreground">
-            Los rituales y precios se publican en esta misma página.
+            {selectedModule === "veterinary"
+              ? "Todavía no hay servicios de veterinaria publicados."
+              : selectedModule === "hotel"
+                ? "Todavía no hay servicios de hotel publicados."
+                : "Los rituales y precios se publican en esta misma página."}
           </p>
         ) : (
           <div className="mt-10">
@@ -331,23 +383,29 @@ function Landing() {
                         className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                       />
                     ) : null}
+                    {s.category === "veterinary" || s.category === "hotel" ? null : (
                     <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-card/90 px-2.5 py-1 text-[11px] font-medium text-primary backdrop-blur">
                       <Clock className="h-3 w-3" /> {s.duration_min} min
                     </span>
+                    )}
                   </div>
                   <div className="flex flex-1 flex-col p-4">
                     <h3 className="font-display text-lg font-bold text-primary">{s.name}</h3>
                     <p className="mt-2 line-clamp-3 flex-1 text-sm leading-relaxed text-muted-foreground">
                       {s.description}
                     </p>
+                    {s.category === "veterinary" ? null : (
+                    <>
                     <p className="mt-3 font-display text-xl font-bold text-accent">
-                      {servicePriceHeadline(s)}
+                      {servicePriceHeadlineForHome(s)}
                     </p>
                     {servicePriceNote(s) ? (
                       <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
                         {servicePriceNote(s)}
                       </p>
                     ) : null}
+                    </>
+                    )}
                     <div className="mt-3 grid gap-2">
                       <Button
                         type="button"
@@ -357,11 +415,16 @@ function Landing() {
                       >
                         Leer más
                       </Button>
-                      {me.data && !staff ? (
+                      {s.category === "veterinary" || s.category === "hotel" ? null : mayHaveSession() && !staff ? (
                         <Button asChild className="h-10 w-full rounded-xl">
                           <Link
                             to="/panel/agenda"
-                            search={{ service: s.id, google: undefined }}
+                            search={{
+                              service: s.id,
+                              google: undefined,
+                              pet: undefined,
+                              modulo: undefined,
+                            }}
                           >
                             Agendar
                           </Link>
@@ -448,8 +511,11 @@ function Landing() {
         onOpenChange={(open) => {
           if (!open) setDetailService(null);
         }}
+        hideOffer={detailService?.category === "veterinary"}
         showAgendar={
-          !!detailService && (perms.isCliente || perms.isColaborador)
+          !!detailService &&
+          detailService.category !== "veterinary" &&
+          (perms.isCliente || perms.isColaborador)
         }
       />
 

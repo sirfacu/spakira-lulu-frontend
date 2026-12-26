@@ -13,8 +13,8 @@ describe("formatLegalDate", () => {
   });
 
   it("falls back when empty", () => {
-    expect(formatLegalDate(null)).toContain("agosto");
-    expect(formatLegalDate("")).toContain("agosto");
+    expect(formatLegalDate(null)).toBe("la fecha indicada en el negocio");
+    expect(formatLegalDate("")).toBe("la fecha indicada en el negocio");
   });
 });
 

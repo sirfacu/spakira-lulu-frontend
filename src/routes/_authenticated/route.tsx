@@ -1,6 +1,7 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { fetchMe, logout, mayHaveSession } from "@/lib/api";
-import { homeForRole, permissionsFor } from "@/lib/roles";
+import { shouldRethrowAuthGuardError } from "@/lib/auth-route-guard";
+import { homeForUser, permissionsFor } from "@/lib/roles";
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
@@ -29,14 +30,13 @@ export const Route = createFileRoute("/_authenticated")({
       }
       if (
         (path === "/panel" || path === "/panel/") &&
-        homeForRole(user.role, user.modules) !== "/panel"
+        homeForUser(user) !== "/panel"
       ) {
-        throw redirect({ href: homeForRole(user.role, user.modules) });
+        throw redirect({ href: homeForUser(user) });
       }
       return { user };
     } catch (err) {
-      if (err && typeof err === "object" && "to" in err) throw err;
-      if (err && typeof err === "object" && "href" in err) throw err;
+      if (shouldRethrowAuthGuardError(err)) throw err;
       logout();
       throw redirect({
         to: "/auth",

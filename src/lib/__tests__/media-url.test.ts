@@ -10,7 +10,6 @@ function resolveMediaUrl(
   if (/amazonaws\.com|cloudfront\.net/i.test(trimmed)) return trimmed;
   const match = trimmed.match(/(\/uploads\/.+)$/);
   if (match) return `${apiBase}${match[1]}`;
-  if (trimmed.startsWith("/")) return `${apiBase}${trimmed}`;
   return trimmed;
 }
 
@@ -27,5 +26,12 @@ describe("resolveMediaUrl", () => {
   it("keeps S3 / CloudFront URLs", () => {
     const s3 = "https://env-spakirajiro-static-content.s3.us-east-1.amazonaws.com/pets/a.jpg";
     expect(resolveMediaUrl(s3)).toBe(s3);
+  });
+
+  it("leaves FE public static paths untouched", () => {
+    expect(resolveMediaUrl("/demo-tenants/huellitas/hero.svg")).toBe(
+      "/demo-tenants/huellitas/hero.svg",
+    );
+    expect(resolveMediaUrl("/icons/favicon-32.png")).toBe("/icons/favicon-32.png");
   });
 });

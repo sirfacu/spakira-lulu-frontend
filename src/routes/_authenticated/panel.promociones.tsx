@@ -1,3 +1,4 @@
+import { pageTitle } from "@/lib/page-title";
 import { useMemo, useState } from "react";
 import { Tag, Ticket, Percent, Gift } from "lucide-react";
 import { createFileRoute } from "@tanstack/react-router";
@@ -30,7 +31,7 @@ import { LoyaltyRewardsPanel, LoyaltyRulesPanel, LoyaltyTiersPanel } from "@/com
 
 export const Route = createFileRoute("/_authenticated/panel/promociones")({
   beforeLoad: requirePathAccess("/panel/promociones"),
-  head: () => ({ meta: [{ title: "Promociones | Spa Kira" }] }),
+  head: () => ({ meta: [{ title: pageTitle("Promociones") }] }),
   component: PromocionesPage,
 });
 

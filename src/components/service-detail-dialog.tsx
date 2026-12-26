@@ -14,6 +14,7 @@ import {
   isVariableServicePrice,
   servicePriceHeadline,
   servicePriceHeadlineForClient,
+  servicePriceHeadlineForHome,
   servicePriceLabel,
   servicePriceNote,
   servicePriceNoteForClient,
@@ -26,6 +27,7 @@ type ServiceDetailDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   showAgendar?: boolean;
+  hideOffer?: boolean;
   breedHint?: BreedPriceHint | null;
   petSelected?: boolean;
   /** Staff: tarifa de la raza, el mismo monto que sale en el correo al agendar. */
@@ -37,6 +39,7 @@ export function ServiceDetailDialog({
   open,
   onOpenChange,
   showAgendar = false,
+  hideOffer = false,
   breedHint = null,
   petSelected = false,
   staffQuote = false,
@@ -56,9 +59,11 @@ export function ServiceDetailDialog({
     ? breedPriceDetailLabel(breedHint)
     : petSelected && breedHint && !breedHint.has_profile
       ? COUNTER_VALIDATION_LABEL
-      : variable
-        ? servicePriceLabel(service)
-        : servicePriceHeadlineForClient(service, breedHint, petSelected);
+      : service.category === "hotel"
+        ? servicePriceHeadlineForHome(service)
+        : variable
+          ? servicePriceLabel(service)
+          : servicePriceHeadlineForClient(service, breedHint, petSelected);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -75,9 +80,11 @@ export function ServiceDetailDialog({
               Sin imagen
             </div>
           )}
+          {hideOffer ? null : (
           <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-card/90 px-2.5 py-1 text-[11px] font-medium text-primary backdrop-blur">
             <Clock className="h-3 w-3" /> {service.duration_min} min
           </span>
+          )}
         </div>
 
         <div className="p-6">
@@ -89,6 +96,7 @@ export function ServiceDetailDialog({
             </p>
           ) : null}
 
+          {hideOffer ? null : (
           <div className="mt-5 rounded-2xl border border-border/70 bg-secondary/35 p-4">
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
               {breedHint?.price_min != null
@@ -106,6 +114,7 @@ export function ServiceDetailDialog({
               <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{note}</p>
             ) : null}
           </div>
+          )}
 
           {staffQuote ? (
             <div className="mt-5">
@@ -136,7 +145,7 @@ export function ServiceDetailDialog({
             </div>
           ) : null}
 
-          {showAgendar ? (
+          {showAgendar && !hideOffer ? (
             <Button
               className="mt-6 h-11 w-full rounded-xl"
               onClick={() => {

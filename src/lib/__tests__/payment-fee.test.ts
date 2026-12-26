@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   clientSurchargeAmount,
+  formatClientChargeLabel,
   mediumTariffAmount,
   paymentChargeBreakdown,
+  paymentMethodSelectLabel,
 } from "@/lib/payment-fee";
 import type { PaymentMethod } from "@/lib/spa-queries";
 
@@ -71,5 +73,34 @@ describe("paymentChargeBreakdown", () => {
     });
     expect(c.clientSurcharge).toBe(2000);
     expect(c.amountDue).toBe(52_000);
+  });
+
+  it("caso Niki: cupón deja $68.000, Bold 7% al cliente cobra $72.760", () => {
+    const c = paymentChargeBreakdown(68_000, {
+      ...bold,
+      commission_fixed: 900,
+      client_charge_value: 7,
+    });
+    expect(c.clientSurcharge).toBe(4760);
+    expect(c.amountDue).toBe(72_760);
+  });
+});
+
+describe("paymentMethodSelectLabel", () => {
+  it("muestra lo que paga el cliente, no la tarifa interna", () => {
+    const label = paymentMethodSelectLabel({ ...bold, commission_fixed: 900, client_charge_value: 7 });
+    expect(label).toBe("Bold");
+    expect(label).not.toMatch(/900/);
+  });
+
+  it("sin cargo al cliente no agrega montos", () => {
+    expect(paymentMethodSelectLabel({ ...bold, client_charge_enabled: false })).toBe("Bold");
+    expect(paymentMethodSelectLabel(cash)).toBe("Efectivo");
+  });
+
+  it("cargo fijo se muestra en pesos", () => {
+    expect(
+      formatClientChargeLabel({ ...bold, client_charge_kind: "fixed", client_charge_value: 2000 }),
+    ).toMatch(/^\+\$\s?2\.000$/);
   });
 });

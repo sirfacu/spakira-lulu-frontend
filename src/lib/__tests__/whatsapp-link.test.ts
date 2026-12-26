@@ -8,7 +8,7 @@ import {
 describe("whatsapp-link", () => {
   it("builds wa.me with Colombia prefix", () => {
     const href = buildWhatsAppLink("3001112222", "Hola");
-    expect(href).toBe("https://wa.me/573001112222?text=Hola");
+    expect(href).toBe("https://api.whatsapp.com/send?phone=573001112222&text=Hola");
   });
 
   it("skips masked PII and falls back to phone", () => {
@@ -20,7 +20,7 @@ describe("whatsapp-link", () => {
       (name) => `Hola ${name}`,
     );
     expect(items).toHaveLength(1);
-    expect(items[0].link).toContain("wa.me/573105551234");
+    expect(items[0].link).toContain("api.whatsapp.com/send?phone=573105551234");
     expect(missing.map((m) => m.full_name)).toEqual(["Luis"]);
   });
 

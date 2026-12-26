@@ -1,5 +1,6 @@
+import { pageTitle } from "@/lib/page-title";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createFileRoute, useRouteContext } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, useRouteContext, useSearch } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -64,7 +65,7 @@ import {
   storesTotalContent,
 } from "@/lib/inventory-qty";
 import { requirePathAccess } from "@/lib/route-access";
-import { permissionsFor } from "@/lib/roles";
+import { inventoryModulesForUser, permissionsFor } from "@/lib/roles";
 import { isWearCategory, normalizeCategory } from "@/lib/service-material-role";
 import { inventoryLineValue, needsSalePrice, purchaseCostNoun } from "@/lib/inventory-pricing";
 import { WorkingLocationBar } from "@/components/working-location-bar";
@@ -73,17 +74,29 @@ import {
   readWorkingLocationId,
   writeWorkingLocationId,
 } from "@/lib/working-location";
+import {
+  defaultDispenseMode,
+  filterCategoryNamesByModule,
+  filterInventoryByModule,
+  type InventoryModuleFilter,
+} from "@/lib/inventory-module";
 
 export const Route = createFileRoute("/_authenticated/panel/inventario")({
   beforeLoad: requirePathAccess("/panel/inventario"),
+  validateSearch: (s: Record<string, unknown>) => ({
+    modulo:
+      s.modulo === "veterinary" || s.modulo === "hotel"
+        ? (s.modulo as "veterinary" | "hotel")
+        : undefined,
+  }),
   head: () => ({
     meta: [
-      { title: "Inventario | Spa Kira" },
+      { title: pageTitle("Inventario") },
       {
         name: "description",
         content: "Control de productos del spa: stock, mínimos, costos, precios y vencimientos.",
       },
-      { property: "og:title", content: "Inventario | Spa Kira" },
+      { property: "og:title", content: pageTitle("Inventario") },
       { property: "og:description", content: "Control de stock y valor del inventario." },
     ],
   }),
@@ -100,6 +113,10 @@ const PREFERRED_CATEGORY_ORDER = [
   "Salud",
   "Alimentos",
   "Accesorios",
+  "Vacuna",
+  "Desparasitante",
+  "Medicamento",
+  "Insumo",
 ];
 
 const CHANNEL_OPTIONS = ["interno", "interno_externo", "externo"] as const;
@@ -125,7 +142,7 @@ type ItemForm = {
   consumption_mode: string;
 };
 
-const emptyForm = (): ItemForm => ({
+const emptyForm = (overrides?: Partial<ItemForm>): ItemForm => ({
   name: "",
   category: "",
   barcode: "",
@@ -143,6 +160,7 @@ const emptyForm = (): ItemForm => ({
   dilution_water: "10",
   wear_every_n_uses: "",
   consumption_mode: "",
+  ...overrides,
 });
 
 /** Cantidad de presentación (envases / packs / piezas) según unit_kind. */
@@ -312,7 +330,19 @@ function isDosificacionCategory(category: string): boolean {
 
 function Inventario() {
   const { user } = useRouteContext({ from: "/_authenticated" });
+  const navigate = useNavigate({ from: "/_authenticated/panel/inventario" });
+  const search = useSearch({ from: "/_authenticated/panel/inventario" });
   const canSeeInventoryValue = permissionsFor(user?.role).isAdmin;
+  // Chips = módulos que la persona opera (vet.* / hotel.operate / admin), no solo flags del tenant.
+  const operableModules = inventoryModulesForUser(user);
+  const vetInventoryOn = operableModules.includes("veterinary");
+  const hotelInventoryOn = operableModules.includes("hotel");
+  const inventoryModule: InventoryModuleFilter =
+    vetInventoryOn && search.modulo === "veterinary"
+      ? "veterinary"
+      : hotelInventoryOn && search.modulo === "hotel"
+        ? "hotel"
+        : "spa";
   const qc = useQueryClient();
   const locationsQ = useQuery({ queryKey: ["locations"], queryFn: getLocations });
   const activeLocations = (locationsQ.data?.items ?? []).filter((x) => x.active);
@@ -354,7 +384,12 @@ function Inventario() {
     setMovePage(0);
   }, [selectedId]);
 
-  const catalog = inv.data ?? [];
+  useEffect(() => {
+    setEditing(null);
+    setQ("");
+  }, [inventoryModule]);
+
+  const catalog = filterInventoryByModule(inv.data ?? [], inventoryModule);
   const items = catalog.filter((i) => {
     const hay = `${i.name} ${i.category ?? ""}`.toLowerCase().includes(q.toLowerCase());
     if (!hay) return false;
@@ -375,7 +410,10 @@ function Inventario() {
     const exp = nextExpiry(i);
     return exp && Number(i.quantity) > 0 && new Date(exp) <= soon;
   });
-  const totalValue = invSummary.data?.total_cost_value ?? 0;
+  const totalValue =
+    inventoryModule === "veterinary"
+      ? scoped.reduce((sum, item) => sum + inventoryLineValue(item), 0)
+      : (invSummary.data?.total_cost_value ?? 0);
   const nameNeedle = form.name.trim().toLowerCase();
   const nameSuggestions =
     editing === "new" && nameSuggestOpen && nameNeedle.length >= 2
@@ -419,10 +457,15 @@ function Inventario() {
   };
 
   const categoryOptions = useMemo(() => {
-    const names = new Set((cats.data ?? []).map((c) => c.name));
+    const names = new Set(
+      filterCategoryNamesByModule(
+        (cats.data ?? []).map((c) => c.name),
+        inventoryModule,
+      ),
+    );
     if (form.category && !names.has(form.category)) names.add(form.category);
     return orderCategories([...names]);
-  }, [cats.data, form.category]);
+  }, [cats.data, form.category, inventoryModule]);
 
   const showDosificacion = isDosificacionCategory(form.category) || form.sell_by_shoot;
   const shoppable = isShoppable(form.channel);
@@ -457,6 +500,11 @@ function Inventario() {
       const payload: Record<string, unknown> = {
         name: form.name.trim(),
         category: form.category.trim() || null,
+        module: inventoryModule,
+        dispense_mode:
+          inventoryModule === "veterinary"
+            ? defaultDispenseMode(form.category)
+            : null,
         barcode: form.barcode.trim() || null,
         staff_description: form.staff_description.trim() || null,
         sell_by_shoot: form.sell_by_shoot,
@@ -641,11 +689,25 @@ function Inventario() {
 
   return (
     <AppShell
-      title="Inventario"
+      title={
+        inventoryModule === "veterinary"
+          ? "Inventario clínico"
+          : inventoryModule === "hotel"
+            ? "Inventario hotel"
+            : "Inventario"
+      }
       subtitle={
         workingLocation
-          ? `Stock de ${workingLocation.name} · el catálogo es el mismo en todas las sedes`
-          : `${items.length} productos · historial de existencias`
+          ? inventoryModule === "veterinary"
+            ? `Vacunas, desparasitantes, medicamentos e insumos en ${workingLocation.name}`
+            : inventoryModule === "hotel"
+              ? `Stock hotel/colegio en ${workingLocation.name}`
+              : `Stock de ${workingLocation.name} · el catálogo es el mismo en todas las sedes`
+          : inventoryModule === "veterinary"
+            ? `${items.length} productos clínicos`
+            : inventoryModule === "hotel"
+              ? `${items.length} productos hotel`
+              : `${items.length} productos · historial de existencias`
       }
     >
       <WorkingLocationBar
@@ -657,11 +719,56 @@ function Inventario() {
           setEditing(null);
         }}
       />
+      {vetInventoryOn || hotelInventoryOn ? (
+        <div
+          className="mb-3 flex flex-wrap gap-2"
+          role="tablist"
+          aria-label="Módulo de inventario"
+        >
+          {(
+            [
+              { id: "spa" as const, label: "Spa" },
+              ...(vetInventoryOn
+                ? [{ id: "veterinary" as const, label: "Veterinaria" }]
+                : []),
+              ...(hotelInventoryOn ? [{ id: "hotel" as const, label: "Hotel" }] : []),
+            ] as { id: InventoryModuleFilter; label: string }[]
+          ).map(({ id, label }) => {
+            const active = inventoryModule === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                aria-pressed={active}
+                className={`rounded-full border px-3 py-1 text-xs ${
+                  active
+                    ? "border-accent bg-accent/15"
+                    : "border-border text-muted-foreground"
+                }`}
+                onClick={() =>
+                  void navigate({
+                    to: "/panel/inventario",
+                    search: { modulo: id === "spa" ? undefined : id },
+                  })
+                }
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
       <div className="mb-4 flex justify-end">
         <Button
           className="rounded-xl"
           onClick={() => {
-            setForm(emptyForm());
+            setForm(
+              emptyForm(
+                inventoryModule === "veterinary" ? { category: "Vacuna" } : undefined,
+              ),
+            );
             setShowNewCategory(false);
             setNameSuggestOpen(true);
             setEditing("new");

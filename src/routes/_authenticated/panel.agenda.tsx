@@ -1,3 +1,4 @@
+import { pageTitle } from "@/lib/page-title";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, useNavigate, useRouteContext, useSearch } from "@tanstack/react-router";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
@@ -72,6 +73,7 @@ import {
 import {
   dayKey,
   shortDate,
+  appointmentStatusMeta,
   statusMeta,
   normalizeStatus,
   time,
@@ -87,9 +89,16 @@ import {
   canCancelAppointment,
   editableAppointmentStatuses,
   permissionsFor,
+  canFilterVeterinaryAgenda,
 } from "@/lib/roles";
 import { canonicalizeStaffRole, isAdminStaffJob } from "@/lib/staff-roles";
 import { ClientAgenda } from "@/components/client-agenda";
+import { VeterinaryWeek } from "@/components/veterinary-agenda";
+import {
+  agendaCreateKind,
+  agendaSearchPreserveModulo,
+} from "@/lib/agenda-create-kind";
+import { RegisterPaymentDialog } from "@/components/register-payment-dialog";
 import { FinishAppointmentDialog } from "@/components/finish-appointment-dialog";
 import { MaterialEstimatePanel } from "@/components/material-estimate-panel";
 import { CommercialAddonRequest } from "@/components/commercial-addon-request";
@@ -109,7 +118,7 @@ import {
   PENDING_SERVICE_PRICE_LABEL,
   PENDING_SERVICE_PRICE_NOTE,
 } from "@/lib/service-pricing";
-import { ApiError, resolveMediaUrl } from "@/lib/api";
+import { ApiError, api, resolveMediaUrl } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { ymd } from "@/lib/client-agenda";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -179,15 +188,16 @@ export const Route = createFileRoute("/_authenticated/panel/agenda")({
     google: typeof s.google === "string" ? s.google : undefined,
     service: typeof s.service === "string" ? s.service : undefined,
     pet: typeof s.pet === "string" ? s.pet : undefined,
+    modulo: s.modulo === "veterinary" || s.modulo === "todos" ? s.modulo : undefined,
   }),
   head: () => ({
     meta: [
-      { title: "Agenda | Spa Kira" },
+      { title: pageTitle("Agenda") },
       {
         name: "description",
         content: "Calendario semanal de citas de grooming con filtros por mascota, dueño y estado.",
       },
-      { property: "og:title", content: "Agenda | Spa Kira" },
+      { property: "og:title", content: pageTitle("Agenda") },
       { property: "og:description", content: "Calendario semanal de citas del spa canino." },
     ],
   }),
@@ -342,6 +352,33 @@ function StaffAgenda() {
     enabled: perms.isColaborador,
   });
   const [anchor, setAnchor] = useState(() => startOfWeek(new Date()));
+  const [vetCreate, setVetCreate] = useState(0);
+  const canSeeVeterinaryAgenda = canFilterVeterinaryAgenda(user);
+  const showingVet = search.modulo === "veterinary" && canSeeVeterinaryAgenda;
+  const showingAll = search.modulo === "todos" && canSeeVeterinaryAgenda;
+  const vetWeek = useQuery({
+    queryKey: ["veterinary", "agenda", dayKey(anchor), dayKey(addDays(anchor, 6))],
+    enabled: showingAll,
+    queryFn: () =>
+      api<{
+        items: {
+          id: string;
+          pet_name: string;
+          owner_name: string | null;
+          service_name: string;
+          vet_name: string;
+          starts_at: string;
+          status: string;
+        }[];
+        exams: {
+          id: string;
+          pet_name: string;
+          owner_name: string | null;
+          exam_name: string;
+          starts_at: string;
+        }[];
+      }>(`/veterinary/agenda?start=${dayKey(anchor)}&end=${dayKey(addDays(anchor, 6))}`),
+  });
   const [q, setQ] = useState("");
   const [breed, setBreed] = useState("todas");
   const [staffId, setStaffId] = useState("todos");
@@ -354,7 +391,9 @@ function StaffAgenda() {
   const [formStaffId, setFormStaffId] = useState("");
   const [formLocationId, setFormLocationId] = useState("");
   const [startsAt, setStartsAt] = useState(() => defaultStartsAtForDay(new Date()));
-  const staffForForm = perms.isCliente ? [] : (staff.data ?? []);
+  const staffForForm = perms.isCliente
+    ? []
+    : (staff.data ?? []).filter((person) => person.attends_spa !== false);
   useEffect(() => {
     if (!activeLocations.length) return;
     const primary = activeLocations.find((x) => x.is_primary) ?? activeLocations[0];
@@ -396,6 +435,14 @@ function StaffAgenda() {
     nextStatus: string;
   } | null>(null);
   const [selected, setSelected] = useState<Appointment | null>(null);
+  // Cobro: la ficha se cierra mientras tanto (sin modales apilados) y vuelve al terminar.
+  const [payAppt, setPayAppt] = useState<Appointment | null>(null);
+  const paidAtRef = useRef<string | null>(null);
+  const returnFocusRef = useRef(false);
+  // Cobro abierto desde la tarjeta: al cerrar se vuelve a la agenda, sin abrir la cita.
+  const payFromCardRef = useRef(false);
+  const payButtonRef = useRef<HTMLButtonElement>(null);
+  const invoiceButtonRef = useRef<HTMLButtonElement>(null);
   const stockLocationId =
     selected?.location_id ||
     pricePrompt?.appointment.location_id ||
@@ -621,14 +668,21 @@ function StaffAgenda() {
     setOpenForm(true);
     void navigate({
       to: "/panel/agenda",
-      search: { google: search.google, service: search.service, pet: undefined },
+      search: agendaSearchPreserveModulo({
+        google: search.google,
+        service: search.service,
+        pet: undefined,
+        modulo: search.modulo,
+      }),
       replace: true,
     });
-  }, [search.pet, search.google, search.service, navigate]);
+  }, [search.pet, search.google, search.service, search.modulo, navigate]);
 
   useEffect(() => {
     const sid = search.service;
     if (!sid) return;
+    // Deep-link de baño del home: no abrir el formulario spa encima del chip Veterinaria.
+    if (search.modulo === "veterinary") return;
     let cancelled = false;
     setServiceId(sid);
     setOpenForm(true);
@@ -658,7 +712,12 @@ function StaffAgenda() {
           // Usar fullPath /panel/agenda (nunca el id /_authenticated/...), o la URL queda rota.
           void navigate({
             to: "/panel/agenda",
-            search: { google: search.google, service: undefined },
+            search: agendaSearchPreserveModulo({
+              google: search.google,
+              service: undefined,
+              pet: search.pet,
+              modulo: search.modulo,
+            }),
             replace: true,
           });
         }
@@ -667,7 +726,11 @@ function StaffAgenda() {
     return () => {
       cancelled = true;
     };
-  }, [search.service, search.google, navigate]);
+  }, [search.service, search.google, search.pet, search.modulo, navigate, formLocationId]);
+
+  useEffect(() => {
+    if (search.modulo === "veterinary") setOpenForm(false);
+  }, [search.modulo]);
 
   const persistLocalExtras = async (appointmentId: string) => {
     const savedIds = new Set(extrasSaved.map((e) => e.id));
@@ -1100,12 +1163,20 @@ function StaffAgenda() {
               } · tocá una ficha para gestionar`
       }
       actions={
-        <Button className="h-10 rounded-xl" onClick={() => openNewAppointment()}>
-          <Plus className="mr-2 h-4 w-4" /> Nueva cita
+        <Button
+          className="h-10 rounded-xl"
+          onClick={() =>
+            agendaCreateKind(search.modulo) === "veterinary"
+              ? setVetCreate((current) => current + 1)
+              : openNewAppointment()
+          }
+        >
+          <Plus className="mr-2 h-4 w-4" />
+          {showingVet ? "Nueva cita veterinaria" : "Nueva cita"}
         </Button>
       }
     >
-      {activeLocations.length ? (
+      {activeLocations.length && !showingVet && !showingAll ? (
         <WorkingLocationBar
           noun="Agenda"
           location={filterLocation ?? activeLocations[0] ?? null}
@@ -1125,7 +1196,7 @@ function StaffAgenda() {
           }}
         />
       ) : null}
-      {perms.isAdmin && (pendingReschedules.data?.length ?? 0) > 0 ? (
+      {perms.isAdmin && !showingVet && (pendingReschedules.data?.length ?? 0) > 0 ? (
         <div className="card-soft mb-6 p-5">
           <h3 className="font-display text-lg font-bold text-primary">
             4.º reagendamiento (revisión)
@@ -1179,6 +1250,44 @@ function StaffAgenda() {
         </div>
       ) : null}
       <div className="card-soft p-4 sm:p-5">
+        {canSeeVeterinaryAgenda ? (
+          <div className="mb-3 flex flex-wrap gap-2">
+            {(
+              [
+                ["spa", "Spa"],
+                ["veterinary", "Veterinaria"],
+                ["todos", "Todos"],
+              ] as const
+            ).map(([id, label]) => {
+              const active = showingAll ? "todos" : showingVet ? "veterinary" : "spa";
+              return (
+              <button
+                key={id}
+                type="button"
+                className={`rounded-full border px-3 py-1 text-xs ${
+                  active === id
+                    ? "border-accent bg-accent/15"
+                    : "border-border text-muted-foreground"
+                }`}
+                onClick={() =>
+                  void navigate({
+                    to: "/panel/agenda",
+                    search: {
+                      google: search.google,
+                      // Deep-link de baño no debe quedar pegado al chip Veterinaria.
+                      service: id === "veterinary" ? undefined : search.service,
+                      pet: search.pet,
+                      modulo: id === "spa" ? undefined : id,
+                    },
+                  })
+                }
+              >
+                {label}
+              </button>
+              );
+            })}
+          </div>
+        ) : null}
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-1 rounded-xl border border-border bg-card p-1">
             <Button
@@ -1224,6 +1333,8 @@ function StaffAgenda() {
             />
           </div>
 
+          {!showingVet && !showingAll ? (
+          <>
           <Select
             value={breed}
             onValueChange={setBreed}
@@ -1261,7 +1372,7 @@ function StaffAgenda() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="todos">Todo el personal</SelectItem>
-                {(staff.data ?? [])
+                {staffForForm
                   .filter((s) => !isAdminStaffJob(s.role_title))
                   .map((s) => (
                   <SelectItem key={s.id} value={s.id}>
@@ -1291,14 +1402,35 @@ function StaffAgenda() {
               ))}
             </SelectContent>
           </Select>
+          </>
+          ) : null}
         </div>
       </div>
 
-      <div className="mt-6 overflow-x-auto pb-1">
+      {showingVet ? (
+        <VeterinaryWeek anchor={anchor} query={q} createRequest={vetCreate} />
+      ) : (
+      <div className="relative mt-6 overflow-x-auto pb-1">
         <div className="grid min-w-[84rem] grid-cols-7 gap-3">
         {days.map((d) => {
           const key = dayKey(d);
           const list = filtered.filter((a) => dayKey(new Date(a.starts_at)) === key);
+          const needle = q.trim().toLowerCase();
+          const vetItems = showingAll
+            ? (vetWeek.data?.items ?? []).filter((item) => {
+                if (item.status === "cancelada") return false;
+                if (dayKey(new Date(item.starts_at)) !== key) return false;
+                if (!needle) return true;
+                return `${item.pet_name} ${item.owner_name ?? ""}`.toLowerCase().includes(needle);
+              })
+            : [];
+          const examItems = showingAll
+            ? (vetWeek.data?.exams ?? []).filter((item) => {
+                if (dayKey(new Date(item.starts_at)) !== key) return false;
+                if (!needle) return true;
+                return `${item.pet_name} ${item.owner_name ?? ""} ${item.exam_name}`.toLowerCase().includes(needle);
+              })
+            : [];
           const isToday = key === dayKey(new Date());
           return (
             <div
@@ -1317,7 +1449,7 @@ function StaffAgenda() {
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                   <span className="rounded-full bg-secondary px-2 py-0.5 text-xs font-medium text-secondary-foreground">
-                    {list.length}
+                    {list.length + vetItems.length + examItems.length}
                   </span>
                   <Button
                     type="button"
@@ -1334,7 +1466,7 @@ function StaffAgenda() {
 
               <div className="mt-3 space-y-2">
                 {list.map((a) => {
-                  const meta = statusMeta(a.status);
+                  const meta = appointmentStatusMeta(a.status, a.paid_at);
                   const st = normalizeStatus(a.status);
                   const loc = appointmentLocation(a, activeLocations);
                   const locTone = loc?.id ? locationChrome(loc.id) : null;
@@ -1352,6 +1484,11 @@ function StaffAgenda() {
                           : undefined
                       }
                     >
+                      {showingAll ? (
+                        <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-blush-foreground">
+                          Spa
+                        </p>
+                      ) : null}
                       <button
                         type="button"
                         onClick={() => openManage(a)}
@@ -1404,6 +1541,11 @@ function StaffAgenda() {
                                 </span>
                               ) : null}
                             </p>
+                            {a.ready_at && st !== "finalizada" ? (
+                              <p className="mt-1 text-[10px] font-medium text-mint-foreground">
+                                Listo para recoger
+                              </p>
+                            ) : null}
                           </div>
                         </div>
                         {prog ? (
@@ -1428,7 +1570,7 @@ function StaffAgenda() {
                           </div>
                         ) : null}
                       </button>
-                      {perms.canChangeAppointmentStatus ? (
+                      {perms.canChangeAppointmentStatus && st !== "finalizada" ? (
                       <div
                         className="mt-2.5"
                         onClick={(e) => e.stopPropagation()}
@@ -1479,6 +1621,33 @@ function StaffAgenda() {
                           </SelectContent>
                         </Select>
                       </div>
+                      ) : st === "finalizada" && !a.paid_at && perms.canFinishAppointments ? (
+                        <div className="mt-2.5">
+                          <Select
+                            value="por_cobrar"
+                            onValueChange={(v) => {
+                              if (v !== "cobrar") return;
+                              paidAtRef.current = null;
+                              payFromCardRef.current = true;
+                              setPayAppt(a);
+                            }}
+                          >
+                            <SelectTrigger
+                              className={cn("h-auto min-h-9 rounded-xl text-left text-xs", meta.className)}
+                              aria-label={`Estado de cobro de ${a.pets?.name ?? "la cita"}`}
+                            >
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="por_cobrar" className="text-xs">
+                                Por cobrar
+                              </SelectItem>
+                              <SelectItem value="cobrar" className="text-xs">
+                                Registrar cobro
+                              </SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
                       ) : (
                         <div className="mt-2.5">
                           <StatusPill label={meta.label} className={meta.className} hint={meta.hint} />
@@ -1487,7 +1656,34 @@ function StaffAgenda() {
                     </article>
                   );
                 })}
-                {!list.length ? (
+                {vetItems.map((item) => (
+                  <article
+                    key={item.id}
+                    className="overflow-hidden rounded-2xl border border-sky/40 bg-background p-3 shadow-soft"
+                    style={{ borderLeftWidth: 3 }}
+                  >
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-sky-foreground">
+                      Veterinaria
+                    </p>
+                    <p className="mt-1 text-sm font-semibold text-foreground">{item.pet_name}</p>
+                    <p className="mt-0.5 text-xs tabular-nums text-muted-foreground">{time(item.starts_at)}</p>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">{item.service_name}</p>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">Atiende · {item.vet_name}</p>
+                  </article>
+                ))}
+                {examItems.map((item) => (
+                  <article
+                    key={item.id}
+                    className="overflow-hidden rounded-2xl border border-sky/40 bg-background p-3 shadow-soft"
+                    style={{ borderLeftWidth: 3 }}
+                  >
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-sky-foreground">Examen</p>
+                    <p className="mt-1 text-sm font-semibold text-foreground">{item.pet_name}</p>
+                    <p className="mt-0.5 text-xs tabular-nums text-muted-foreground">{time(item.starts_at)}</p>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">{item.exam_name}</p>
+                  </article>
+                ))}
+                {!list.length && !vetItems.length && !examItems.length ? (
                   <button
                     type="button"
                     onClick={() => openNewAppointment(d)}
@@ -1502,9 +1698,10 @@ function StaffAgenda() {
         })}
         </div>
       </div>
+      )}
 
-      {openForm ? (
-        <div ref={altaRef} id="agenda-alta" className="card-soft mt-6 p-5">
+      {openForm && !showingVet ? (
+        <div ref={altaRef} id="agenda-alta" className="card-soft mt-6 scroll-mt-32 p-5">
           <h3 className="font-display text-lg font-bold text-primary">Nueva cita</h3>
           <p className="mt-1 text-sm text-muted-foreground">
             {perms.isCliente
@@ -1800,6 +1997,27 @@ function StaffAgenda() {
         }}
       />
 
+      <RegisterPaymentDialog
+        appointmentId={payAppt?.id ?? null}
+        canShareWhatsApp={perms.canSeeWhatsAppLinks}
+        onRegistered={(paidAt) => {
+          paidAtRef.current = paidAt;
+          for (const key of ["appointments", "finance", "sales", "sale"]) {
+            void qc.invalidateQueries({ queryKey: [key] });
+          }
+        }}
+        onClose={() => {
+          if (!payAppt) return;
+          if (payFromCardRef.current) {
+            setPayAppt(null);
+            return;
+          }
+          returnFocusRef.current = true;
+          openManage({ ...payAppt, paid_at: paidAtRef.current ?? payAppt.paid_at ?? null });
+          setPayAppt(null);
+        }}
+      />
+
       <ConfirmServicePriceDialog
         open={!!pricePrompt}
         petName={pricePrompt?.appointment.pets?.name}
@@ -1825,7 +2043,17 @@ function StaffAgenda() {
       />
 
       <Dialog open={!!selected} onOpenChange={(o) => !o && setSelected(null)}>
-        <DialogContent className="flex max-h-[92vh] w-[calc(100vw-1.5rem)] max-w-3xl flex-col overflow-hidden rounded-3xl p-0">
+        <DialogContent
+          className="flex max-h-[92vh] w-[calc(100vw-1.5rem)] max-w-3xl flex-col overflow-hidden rounded-3xl p-0"
+          onOpenAutoFocus={(e) => {
+            if (!returnFocusRef.current) return;
+            returnFocusRef.current = false;
+            const target = payButtonRef.current ?? invoiceButtonRef.current;
+            if (!target) return;
+            e.preventDefault();
+            target.focus();
+          }}
+        >
           {selected ? (
             <div className="flex min-h-0 flex-1 flex-col">
               <div className="shrink-0 bg-gradient-to-br from-primary/12 via-blush/40 to-background px-6 pb-4 pt-6 pr-12">
@@ -1959,7 +2187,7 @@ function StaffAgenda() {
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="none">Sin asignar</SelectItem>
-                        {(staff.data ?? [])
+                        {staffForForm
                           .filter((s) => s.active)
                           .filter((s) => !isAdminStaffJob(s.role_title))
                           .map((s) => {
@@ -2022,7 +2250,7 @@ function StaffAgenda() {
                       <SelectContent>
                         {editableAppointmentStatuses(user?.role, selected.status).map((s) => (
                             <SelectItem key={s} value={s}>
-                              {statusMeta(s).label}
+                              {appointmentStatusMeta(s, selected.paid_at).label}
                             </SelectItem>
                         ))}
                       </SelectContent>
@@ -2030,9 +2258,9 @@ function StaffAgenda() {
                     ) : (
                       <p
                         className="cursor-help rounded-xl border border-border bg-secondary/40 px-3 py-2.5 text-sm"
-                        title={statusMeta(normalizeStatus(selected.status)).hint}
+                        title={appointmentStatusMeta(selected.status, selected.paid_at).hint}
                       >
-                        {statusMeta(normalizeStatus(selected.status)).label}
+                        {appointmentStatusMeta(selected.status, selected.paid_at).label}
                       </p>
                     )}
                   </div>
@@ -2542,7 +2770,10 @@ function StaffAgenda() {
               <div className="shrink-0 border-t border-border px-6 py-4">
                 {normalizeStatus(selected.status) === "finalizada" ? (
                   <p className="mb-3 text-[11px] text-muted-foreground">
-                    Servicio cerrado: quedó cobrado. No se puede devolver, cancelar ni borrar.
+                    Servicio cerrado
+                    {selected.paid_at
+                      ? ": cobro validado. No se puede devolver, cancelar ni borrar."
+                      : ": pendiente de cobro. No se puede devolver, cancelar ni borrar."}
                   </p>
                 ) : null}
                 <div className="flex flex-wrap gap-2">
@@ -2550,7 +2781,23 @@ function StaffAgenda() {
                     <>
                       {normalizeStatus(selected.status) === "finalizada" ? (
                         <>
+                          {perms.canFinishAppointments && !selected.paid_at ? (
+                            <Button
+                              ref={payButtonRef}
+                              type="button"
+                              className="rounded-xl"
+                              onClick={() => {
+                                paidAtRef.current = null;
+                                payFromCardRef.current = false;
+                                setPayAppt(selected);
+                                setSelected(null);
+                              }}
+                            >
+                              Registrar cobro
+                            </Button>
+                          ) : null}
                           <Button
+                            ref={invoiceButtonRef}
                             type="button"
                             variant="outline"
                             className="rounded-xl"
