@@ -510,7 +510,8 @@ export function AppShell({
           className={cn(
             "z-20 border-border/70 lg:sticky lg:top-[var(--env-banner-height,0px)] lg:border-b lg:bg-background/80 lg:backdrop-blur-xl",
             immersive
-              ? "absolute inset-x-0 top-0 lg:inset-x-auto"
+              ? // Flota sobre el contenido: solo sus botones reciben el toque.
+                "pointer-events-none absolute inset-x-0 top-0 lg:pointer-events-auto lg:inset-x-auto"
               : "sticky top-[var(--env-banner-height,0px)] border-b bg-background/80 backdrop-blur-xl",
           )}
         >
@@ -539,7 +540,7 @@ export function AppShell({
                 </p>
               ) : null}
             </div>
-            <div className="ml-auto flex shrink-0 items-center gap-2">
+            <div className="pointer-events-auto ml-auto flex shrink-0 items-center gap-2">
               {actions}
               <div ref={notifRef} className="relative">
                 <button
