@@ -5,9 +5,12 @@ import {
   canChangePickup,
   clampOwnerFilter,
   filterTimeline,
+  formatAppointmentHour,
+  hospitalizationBedLabel,
   hotelKindLabel,
   hotelStatusLabel,
   isPickupMode,
+  isSpaAgendaService,
   isTimelineBlocked,
   ownerFilterChips,
   ownerTimelineModules,
@@ -15,7 +18,12 @@ import {
   showOwnerTimelineNav,
   splitUpcomingPast,
   todayIso,
+  vetAppointmentStatusLabel,
+  vetExamStatusLabel,
+  vetHospitalizationStatusLabel,
   type OwnerHotelReservation,
+  type OwnerVetAppointment,
+  type OwnerVetHospitalization,
 } from "../owner-timeline";
 import { canAccessPath } from "../roles";
 
@@ -185,17 +193,40 @@ describe("owner timeline · armado de la lista", () => {
     }),
     res({ id: "r3", status: "cancelled" }),
   ];
+  const vetAppointments: OwnerVetAppointment[] = [
+    {
+      id: "v1",
+      starts_at: "2026-12-18T10:00:00",
+      status: "confirmada",
+      pet_id: "p1",
+      pet_name: "Toby",
+      service_name: "Consulta control",
+      exams: [{ exam_name: "Hemograma", status: "ordenado" }],
+    },
+  ];
 
   it("une módulos ON ordenados por fecha; canceladas fuera; colegio queda dentro de hotel", () => {
     const items = buildOwnerTimeline({
       modules: ["spa", "hotel", "vet"],
       hotel,
       appointments: appts,
+      vetAppointments,
     });
-    expect(items.map((i) => i.key)).toEqual(["hotel:r2", "hotel:r1", "appt:a2", "appt:a1"]);
+    expect(items.map((i) => i.key)).toEqual(["hotel:r2", "hotel:r1", "vet:v1", "appt:a1"]);
     const daycare = items.find((i) => i.key === "hotel:r2")!;
     expect(daycare.module).toBe("hotel");
     expect(daycare.kind).toBe("hotel-daycare");
+  });
+
+  it("consulta de noche: el día es el local, no el de la fecha UTC", () => {
+    const night = new Date(2026, 11, 20, 23, 30);
+    const [item] = buildOwnerTimeline({
+      modules: ["vet"],
+      hotel: [],
+      appointments: [],
+      vetAppointments: [{ ...vetAppointments[0]!, starts_at: night.toISOString() }],
+    });
+    expect(item?.startsOn).toBe("2026-12-20");
   });
 
   it("hotel OFF: no aparece hotel aunque la API lo devuelva", () => {
@@ -204,7 +235,21 @@ describe("owner timeline · armado de la lista", () => {
   });
 
   it("vet OFF: cita vet no se mezcla en spa ni se muestra", () => {
-    const items = buildOwnerTimeline({ modules: ["spa", "hotel"], hotel: [], appointments: appts });
+    const items = buildOwnerTimeline({
+      modules: ["spa", "hotel"],
+      hotel: [],
+      appointments: appts,
+      vetAppointments,
+    });
+    expect(items.map((i) => i.key)).toEqual(["appt:a1"]);
+  });
+
+  it("cita de /appointments con categoría veterinary no se muestra como spa ni como vet", () => {
+    const items = buildOwnerTimeline({
+      modules: ["spa", "vet"],
+      hotel: [],
+      appointments: appts,
+    });
     expect(items.map((i) => i.key)).toEqual(["appt:a1"]);
   });
 
@@ -222,12 +267,13 @@ describe("owner timeline · armado de la lista", () => {
       modules: ["spa", "hotel", "vet"],
       hotel,
       appointments: appts,
+      vetAppointments,
     });
-    expect(filterTimeline(items, "vet").map((i) => i.key)).toEqual(["appt:a2"]);
+    expect(filterTimeline(items, "vet").map((i) => i.key)).toEqual(["vet:v1"]);
     expect(filterTimeline(items, "all")).toHaveLength(4);
     const { upcoming, past } = splitUpcomingPast(items, "2026-12-11");
     expect(past.map((i) => i.key)).toEqual(["hotel:r2"]);
-    expect(upcoming.map((i) => i.key)).toEqual(["hotel:r1", "appt:a2", "appt:a1"]);
+    expect(upcoming.map((i) => i.key)).toEqual(["hotel:r1", "vet:v1", "appt:a1"]);
   });
 
   it("etiquetas hotel", () => {
@@ -235,6 +281,79 @@ describe("owner timeline · armado de la lista", () => {
     expect(hotelKindLabel("overnight")).toBe("Estadía");
     expect(hotelStatusLabel("confirmed", "in_house")).toBe("En el hotel");
     expect(hotelStatusLabel("cancelled")).toBe("Cancelada");
+  });
+
+  it("estados de consulta y examen en español; hora de la cita", () => {
+    expect(vetAppointmentStatusLabel("confirmada")).toBe("Confirmada");
+    expect(vetAppointmentStatusLabel("terminada")).toBe("Terminada");
+    expect(vetExamStatusLabel("ordenado")).toBe("Pedido");
+    expect(isSpaAgendaService("spa")).toBe(true);
+    expect(isSpaAgendaService(undefined)).toBe(true);
+    expect(isSpaAgendaService("veterinary")).toBe(false);
+    expect(formatAppointmentHour("2026-12-18T15:30:00")).toMatch(/\d{1,2}:\d{2}/);
+  });
+});
+
+describe("owner timeline · internación", () => {
+  const today = "2026-12-26";
+  const hosp = (over: Partial<OwnerVetHospitalization> = {}): OwnerVetHospitalization => ({
+    id: "h1",
+    pet_id: "p1",
+    pet_name: "Toby",
+    status: "active",
+    bed_code: "H-01",
+    bed_label: "Habitación 1",
+    location_name: "Chía",
+    admitted_at: "2026-12-20T09:30:00",
+    discharged_at: null,
+    ...over,
+  });
+  const build = (vetHospitalizations: OwnerVetHospitalization[], modules = ["spa", "vet"]) =>
+    buildOwnerTimeline({
+      modules: modules as Parameters<typeof buildOwnerTimeline>[0]["modules"],
+      hotel: [],
+      appointments: [],
+      vetHospitalizations,
+      today,
+    });
+
+  it("internada desde hace días sigue en próximos, con hora de ingreso", () => {
+    const items = build([hosp()]);
+    expect(items[0]).toMatchObject({
+      key: "hosp:h1",
+      module: "vet",
+      kind: "vet-hospitalization",
+      startsOn: "2026-12-20",
+      startsAt: "2026-12-20T09:30:00",
+      statusLabel: "Internada",
+      title: "Internación · Toby",
+    });
+    expect(splitUpcomingPast(items, today).upcoming).toHaveLength(1);
+  });
+
+  it("dada de alta termina el día del alta y pasa a anteriores", () => {
+    const items = build([hosp({ status: "discharged", discharged_at: "2026-12-22T17:00:00" })]);
+    expect(items[0]?.endsOn).toBe("2026-12-22");
+    expect(items[0]?.statusLabel).toBe("Dada de alta");
+    expect(splitUpcomingPast(items, today).past).toHaveLength(1);
+  });
+
+  it("cancelada, estado desconocido o módulo apagado: no se muestra", () => {
+    expect(build([hosp({ status: "cancelled" }), hosp({ status: "otro" })])).toEqual([]);
+    expect(build([hosp()], ["spa"])).toEqual([]);
+  });
+
+  it("habitación: nombre y código, sin repetir ni inventar", () => {
+    expect(hospitalizationBedLabel(hosp())).toBe("Habitación 1 (H-01)");
+    expect(hospitalizationBedLabel(hosp({ bed_label: null }))).toBe("H-01");
+    expect(hospitalizationBedLabel(hosp({ bed_label: "H-01" }))).toBe("H-01");
+    expect(hospitalizationBedLabel(hosp({ bed_label: null, bed_code: null }))).toBe("");
+  });
+
+  it("etiquetas de estado", () => {
+    expect(vetHospitalizationStatusLabel("active")).toBe("Internada");
+    expect(vetHospitalizationStatusLabel("discharged")).toBe("Dada de alta");
+    expect(vetHospitalizationStatusLabel("cancelled")).toBeNull();
   });
 });
 

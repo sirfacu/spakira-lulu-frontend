@@ -3,7 +3,9 @@
  * Hechos del backend en que se apoya (no inventados):
  * - `/auth/me` trae `hotel_enabled` y `veterinary_enabled` también para `cliente`.
  * - `GET/PATCH /me/hotel/reservations` (hotel_owner.py): el PATCH rechaza `starts_on < hoy` con 409.
- * - `/appointments` para cliente devuelve sus citas; `services.category` no viene hoy en ese JSON.
+ * - `/appointments` para cliente devuelve citas de spa; si viniera `services.category = veterinary`, no se muestra como spa.
+ * - `GET /me/veterinary/appointments` lista `kira.vet_appointments` del dueño, con exámenes.
+ * - `GET /me/veterinary/hospitalizations` lista internaciones del dueño: estado y habitación, sin ficha clínica.
  */
 import { normalizeRole } from "@/lib/roles";
 
@@ -47,7 +49,7 @@ export function showOwnerTimelineNav(user: OwnerUserFlags): boolean {
 export const MODULE_LABEL: Record<OwnerModule, string> = {
   spa: "Spa",
   hotel: "Hotel",
-  vet: "Vet",
+  vet: "Veterinaria",
 };
 
 /** Chips de filtro: "Todos" + módulos ON; sin chips si hay un solo módulo. Colegio nunca es chip. */
@@ -166,23 +168,65 @@ export type TimelineAppointmentInput = {
   services?: { name?: string | null; category?: string | null } | null;
 };
 
+export type OwnerVetExam = {
+  exam_name: string;
+  status: string;
+  scheduled_at?: string | null;
+};
+
+/** Fila de `GET /me/veterinary/appointments`. */
+export type OwnerVetAppointment = {
+  id: string;
+  starts_at: string | null;
+  status: string;
+  pet_id: string;
+  pet_name: string;
+  service_name?: string | null;
+  location_name?: string | null;
+  vet_name?: string | null;
+  exams?: OwnerVetExam[];
+};
+
+/** Fila de `GET /me/veterinary/hospitalizations`. */
+export type OwnerVetHospitalization = {
+  id: string;
+  pet_id: string;
+  pet_name: string;
+  status: string;
+  bed_code?: string | null;
+  bed_label?: string | null;
+  location_name?: string | null;
+  admitted_at: string;
+  discharged_at?: string | null;
+};
+
 export type TimelineItem = {
   key: string;
   module: OwnerModule;
-  kind: "hotel-stay" | "hotel-daycare" | "spa-appointment" | "vet-appointment";
+  kind:
+    "hotel-stay" | "hotel-daycare" | "spa-appointment" | "vet-appointment" | "vet-hospitalization";
   /** YYYY-MM-DD de inicio (orden). */
   startsOn: string;
   /** YYYY-MM-DD de fin (para decidir "anterior"). */
   endsOn: string;
+  /** ISO completo, para mostrar la hora de spa y veterinaria. */
+  startsAt?: string;
   title: string;
   petName: string;
   statusLabel: string;
   reservation?: OwnerHotelReservation;
+  vetAppointment?: OwnerVetAppointment;
+  hospitalization?: OwnerVetHospitalization;
 };
 
-/** Cita → módulo. Vet solo si el servicio lo declara; si no viene la categoría, es spa. */
+/** Cita de `/appointments`. Veterinaria no entra por acá: las consultas viven en otra tabla. */
 export function appointmentModule(a: TimelineAppointmentInput): OwnerModule {
   return a.services?.category === "veterinary" ? "vet" : "spa";
+}
+
+export function isSpaAgendaService(category?: string | null): boolean {
+  const c = (category || "spa").trim().toLowerCase();
+  return c === "spa";
 }
 
 const APPT_STATUS_LABEL: Record<string, string> = {
@@ -196,6 +240,53 @@ function apptStatusLabel(status: string): string {
   return APPT_STATUS_LABEL[key] ?? status ?? "—";
 }
 
+const VET_STATUS_LABEL: Record<string, string> = {
+  pendiente: "Pendiente",
+  confirmada: "Confirmada",
+  terminada: "Terminada",
+  cancelada: "Cancelada",
+};
+
+export function vetAppointmentStatusLabel(status: string): string {
+  const key = (status || "").trim().toLowerCase();
+  return VET_STATUS_LABEL[key] ?? status ?? "—";
+}
+
+const EXAM_STATUS_LABEL: Record<string, string> = {
+  ordenado: "Pedido",
+  agendado: "Agendado",
+  terminado: "Terminado",
+};
+
+export function vetExamStatusLabel(status: string): string {
+  const key = (status || "").trim().toLowerCase();
+  return EXAM_STATUS_LABEL[key] ?? status ?? "—";
+}
+
+/** Solo los dos estados visibles para el dueño; cualquier otro → null (no se muestra). */
+export function vetHospitalizationStatusLabel(status: string): string | null {
+  if (status === "active") return "Internada";
+  if (status === "discharged") return "Dada de alta";
+  return null;
+}
+
+/** "Habitación 1 (H-01)"; solo el código si no hay nombre o si son iguales. */
+export function hospitalizationBedLabel(
+  h: Pick<OwnerVetHospitalization, "bed_code" | "bed_label">,
+): string {
+  const code = h.bed_code?.trim() ?? "";
+  const label = h.bed_label?.trim() ?? "";
+  if (label && code && label !== code) return `${label} (${code})`;
+  return label || code;
+}
+
+export function formatAppointmentHour(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit" });
+}
+
 /**
  * Une hotel + citas en una sola lista ordenada por fecha. Defensa en profundidad:
  * descarta lo de módulos que no están ON aunque la API lo devolviera. Canceladas fuera.
@@ -204,7 +295,12 @@ export function buildOwnerTimeline(input: {
   modules: OwnerModule[];
   hotel: OwnerHotelReservation[];
   appointments: TimelineAppointmentInput[];
+  vetAppointments?: OwnerVetAppointment[];
+  vetHospitalizations?: OwnerVetHospitalization[];
+  /** YYYY-MM-DD local. Una internación activa termina, como mínimo, hoy. */
+  today?: string;
 }): TimelineItem[] {
+  const today = input.today ?? todayIso();
   const on = new Set(input.modules);
   const items: TimelineItem[] = [];
 
@@ -228,24 +324,69 @@ export function buildOwnerTimeline(input: {
 
   for (const a of input.appointments) {
     if ((a.status || "").replace(/\s|_/g, "").toLowerCase() === "cancelada") continue;
-    const mod = appointmentModule(a);
-    if (!on.has(mod)) continue;
+    // Defensa: una cita de baño con servicio de clínica no se muestra ni como spa ni como vet.
+    if (appointmentModule(a) === "vet") continue;
+    if (!on.has("spa")) continue;
     const day = isoDay(a.starts_at);
     items.push({
       key: `appt:${a.id}`,
-      module: mod,
-      kind: mod === "vet" ? "vet-appointment" : "spa-appointment",
+      module: "spa",
+      kind: "spa-appointment",
       startsOn: day,
       endsOn: day,
-      title: `${a.services?.name || (mod === "vet" ? "Consulta" : "Servicio")} · ${a.pets?.name || "Mascota"}`,
+      startsAt: a.starts_at,
+      title: `${a.services?.name || "Servicio"} · ${a.pets?.name || "Mascota"}`,
       petName: a.pets?.name || "Mascota",
       statusLabel: apptStatusLabel(a.status),
     });
   }
 
-  return items.sort((x, y) =>
-    x.startsOn === y.startsOn ? x.key.localeCompare(y.key) : x.startsOn.localeCompare(y.startsOn),
-  );
+  if (on.has("vet")) {
+    for (const a of input.vetAppointments ?? []) {
+      if ((a.status || "").trim().toLowerCase() === "cancelada") continue;
+      if (!a.starts_at) continue;
+      const day = todayIso(new Date(a.starts_at));
+      items.push({
+        key: `vet:${a.id}`,
+        module: "vet",
+        kind: "vet-appointment",
+        startsOn: day,
+        endsOn: day,
+        startsAt: a.starts_at,
+        title: `${a.service_name || "Consulta"} · ${a.pet_name || "Mascota"}`,
+        petName: a.pet_name || "Mascota",
+        statusLabel: vetAppointmentStatusLabel(a.status),
+        vetAppointment: a,
+      });
+    }
+    for (const h of input.vetHospitalizations ?? []) {
+      const statusLabel = vetHospitalizationStatusLabel(h.status);
+      if (!statusLabel) continue;
+      const startsOn = todayIso(new Date(h.admitted_at));
+      const lastDay =
+        h.status === "active" ? today : todayIso(new Date(h.discharged_at || h.admitted_at));
+      items.push({
+        key: `hosp:${h.id}`,
+        module: "vet",
+        kind: "vet-hospitalization",
+        startsOn,
+        endsOn: lastDay > startsOn ? lastDay : startsOn,
+        startsAt: h.admitted_at,
+        title: `Internación · ${h.pet_name || "Mascota"}`,
+        petName: h.pet_name || "Mascota",
+        statusLabel,
+        hospitalization: h,
+      });
+    }
+  }
+
+  return items.sort((x, y) => {
+    if (x.startsOn !== y.startsOn) return x.startsOn.localeCompare(y.startsOn);
+    const ax = x.startsAt || "";
+    const ay = y.startsAt || "";
+    if (ax !== ay) return ax.localeCompare(ay);
+    return x.key.localeCompare(y.key);
+  });
 }
 
 export function filterTimeline(items: TimelineItem[], filter: OwnerFilter): TimelineItem[] {

@@ -4,6 +4,7 @@
 
 - Ruta **Mis servicios** cuando el dueño tiene Hotel y/o Veterinaria activos (además del spa).
 - Timeline de próximos y anteriores: hotel, citas y vet según módulos ON.
+- Internación: estado (internada o dada de alta), habitación, sede, ingreso y alta, en solo lectura. Sin notas ni datos clínicos.
 - Traslado (modo de pickup) editable solo si la fecha de la reserva **no** es pasada.
 - Cobro Bold: el monto lo define el servidor; el link debe ser https de Bold.
 

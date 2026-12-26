@@ -15,6 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { isSpaAgendaService } from "@/lib/owner-timeline";
 import {
   appointmentsQuery,
   createAppointment,
@@ -88,6 +89,7 @@ export function ClientAgenda() {
   const search = useSearch({ from: "/_authenticated/panel/agenda" });
   const pets = useQuery(petsQuery);
   const services = useQuery(panelServicesQuery);
+  const spaServices = (services.data ?? []).filter((s) => isSpaAgendaService(s.category));
   const mine = useQuery(appointmentsQuery);
   const [anchor, setAnchor] = useState(() => startOfWeekMonday(new Date()));
   const [petId, setPetId] = useState("");
@@ -113,14 +115,23 @@ export function ClientAgenda() {
 
   useEffect(() => {
     const sid = search.service;
-    if (!sid) return;
+    if (!sid || !services.data) return;
+    const svc = services.data.find((s) => s.id === sid);
+    if (!svc || !isSpaAgendaService(svc.category)) {
+      void navigate({
+        to: "/panel/agenda",
+        search: { google: search.google, service: undefined, pet: search.pet, modulo: undefined },
+        replace: true,
+      });
+      return;
+    }
     setServiceId(sid);
     void navigate({
       to: "/panel/agenda",
-      search: { google: search.google, service: undefined, pet: search.pet },
+      search: { google: search.google, service: undefined, pet: search.pet, modulo: undefined },
       replace: true,
     });
-  }, [search.service, search.google, search.pet, navigate]);
+  }, [search.service, search.google, search.pet, navigate, services.data]);
 
   useEffect(() => {
     const pid = search.pet;
@@ -128,14 +139,17 @@ export function ClientAgenda() {
     setPetId(pid);
     void navigate({
       to: "/panel/agenda",
-      search: { google: search.google, service: search.service, pet: undefined },
+      search: { google: search.google, service: search.service, pet: undefined, modulo: undefined },
       replace: true,
     });
   }, [search.pet, search.google, search.service, navigate]);
 
   useEffect(() => {
-    if (!serviceId && services.data?.[0]?.id) setServiceId(services.data[0].id);
-  }, [services.data, serviceId]);
+    if (!serviceId && spaServices[0]?.id) setServiceId(spaServices[0].id);
+    if (serviceId && spaServices.length && !spaServices.some((s) => s.id === serviceId)) {
+      setServiceId(spaServices[0]?.id ?? "");
+    }
+  }, [spaServices, serviceId]);
 
   useEffect(() => {
     if (!activeLocations.length) return;
@@ -144,7 +158,7 @@ export function ClientAgenda() {
   }, [activeLocations]);
 
   const selected = list.find((p) => p.id === petId) ?? list[0] ?? null;
-  const selectedService = (services.data ?? []).find((s) => s.id === serviceId) ?? null;
+  const selectedService = spaServices.find((s) => s.id === serviceId) ?? null;
   const weekKey = ymd(anchor);
   const slotsQ = useQuery(weekSlotsQuery(weekKey, locationId || undefined));
 
@@ -327,7 +341,7 @@ export function ClientAgenda() {
                   <SelectValue placeholder="Elegí el consentimiento" />
                 </SelectTrigger>
                 <SelectContent>
-                  {(services.data ?? []).map((s) => (
+                  {spaServices.map((s) => (
                     <SelectItem key={s.id} value={s.id}>
                       {s.name}
                     </SelectItem>
@@ -441,7 +455,7 @@ export function ClientAgenda() {
                 <SelectValue placeholder="Elegí el consentimiento" />
               </SelectTrigger>
               <SelectContent>
-                {(services.data ?? []).map((s) => (
+                {spaServices.map((s) => (
                   <SelectItem key={s.id} value={s.id}>
                     {s.name} · {s.duration_min} min
                   </SelectItem>

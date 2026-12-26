@@ -16,6 +16,8 @@ import {
   canChangePickup,
   clampOwnerFilter,
   filterTimeline,
+  formatAppointmentHour,
+  hospitalizationBedLabel,
   isPickupMode,
   isTimelineBlocked,
   ownerFilterChips,
@@ -23,9 +25,12 @@ import {
   safePaymentUrl,
   splitUpcomingPast,
   todayIso,
+  vetExamStatusLabel,
   type OwnerFilter,
   type OwnerHotelReservation,
   type OwnerModule,
+  type OwnerVetAppointment,
+  type OwnerVetHospitalization,
   type PickupMode,
   type TimelineItem,
 } from "@/lib/owner-timeline";
@@ -40,7 +45,7 @@ const AGENDA_SEARCH = {
 
 const PILL: Record<OwnerModule, string> = {
   spa: "bg-primary/10 text-primary",
-  hotel: "bg-accent/15 text-accent",
+  hotel: "bg-secondary text-secondary-foreground",
   vet: "bg-mint/20 text-mint-foreground",
 };
 
@@ -50,14 +55,119 @@ function pillLabel(item: TimelineItem): string {
   return MODULE_LABEL[item.module];
 }
 
+/** Día y hora local: "20 dic · 09:30". */
+function dayAndHour(iso: string): string {
+  const day = new Date(iso).toLocaleDateString("es-CO", { day: "numeric", month: "short" });
+  return `${day} · ${formatAppointmentHour(iso)}`;
+}
+
 function dateRange(item: TimelineItem): string {
+  const h = item.hospitalization;
+  if (h) {
+    return h.discharged_at
+      ? `${dayAndHour(h.admitted_at)} – ${dayAndHour(h.discharged_at)}`
+      : `Desde ${dayAndHour(h.admitted_at)}`;
+  }
   const fmt = (iso: string) => {
     const [y = 1970, m = 1, d = 1] = iso.split("-").map(Number);
     return new Date(y, m - 1, d).toLocaleDateString("es-CO", { day: "numeric", month: "short" });
   };
-  return item.startsOn === item.endsOn
-    ? fmt(item.startsOn)
-    : `${fmt(item.startsOn)} – ${fmt(item.endsOn)}`;
+  const day =
+    item.startsOn === item.endsOn
+      ? fmt(item.startsOn)
+      : `${fmt(item.startsOn)} – ${fmt(item.endsOn)}`;
+  const hour = formatAppointmentHour(item.startsAt);
+  return hour ? `${day} · ${hour}` : day;
+}
+
+function VetDetail({ item }: { item: TimelineItem }) {
+  const a = item.vetAppointment;
+  if (!a) return null;
+  const exams = a.exams ?? [];
+  return (
+    <div className="mt-3 border-t border-border pt-3">
+      <dl className="grid grid-cols-[auto,1fr] gap-x-4 gap-y-1 text-sm">
+        <dt className="text-muted-foreground">Mascota</dt>
+        <dd className="min-w-0 truncate">{a.pet_name}</dd>
+        <dt className="text-muted-foreground">Servicio</dt>
+        <dd className="min-w-0 truncate">{a.service_name || "Consulta"}</dd>
+        <dt className="text-muted-foreground">Fecha</dt>
+        <dd>{dateRange(item)}</dd>
+        <dt className="text-muted-foreground">Estado</dt>
+        <dd>{item.statusLabel}</dd>
+        {a.location_name ? (
+          <>
+            <dt className="text-muted-foreground">Sede</dt>
+            <dd className="min-w-0 truncate">{a.location_name}</dd>
+          </>
+        ) : null}
+        {a.vet_name ? (
+          <>
+            <dt className="text-muted-foreground">Veterinario</dt>
+            <dd className="min-w-0 truncate">{a.vet_name}</dd>
+          </>
+        ) : null}
+      </dl>
+      {exams.length ? (
+        <div className="mt-3">
+          <p className="text-sm font-medium text-foreground">Exámenes pedidos</p>
+          <ul className="mt-1 space-y-1 text-sm text-muted-foreground">
+            {exams.map((exam, i) => (
+              <li key={`${a.id}-exam-${i}`}>
+                {exam.exam_name} · {vetExamStatusLabel(exam.status)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <p className="mt-3 text-xs text-muted-foreground">
+          No hay exámenes pedidos en esta consulta.
+        </p>
+      )}
+      <p className="mt-3 text-xs text-muted-foreground">
+        Solo lectura. Para agendar otra consulta usá Servicios.
+      </p>
+    </div>
+  );
+}
+
+function HospitalizationDetail({ item }: { item: TimelineItem }) {
+  const h = item.hospitalization;
+  if (!h) return null;
+  const bed = hospitalizationBedLabel(h);
+  return (
+    <div className="mt-3 border-t border-border pt-3">
+      <dl className="grid grid-cols-[auto,1fr] gap-x-4 gap-y-1 text-sm">
+        <dt className="text-muted-foreground">Mascota</dt>
+        <dd className="min-w-0 truncate">{h.pet_name}</dd>
+        <dt className="text-muted-foreground">Estado</dt>
+        <dd>{item.statusLabel}</dd>
+        {bed ? (
+          <>
+            <dt className="text-muted-foreground">Habitación</dt>
+            <dd className="min-w-0 truncate">{bed}</dd>
+          </>
+        ) : null}
+        {h.location_name ? (
+          <>
+            <dt className="text-muted-foreground">Sede</dt>
+            <dd className="min-w-0 truncate">{h.location_name}</dd>
+          </>
+        ) : null}
+        <dt className="text-muted-foreground">Ingreso</dt>
+        <dd>{dayAndHour(h.admitted_at)}</dd>
+        {h.discharged_at ? (
+          <>
+            <dt className="text-muted-foreground">Alta</dt>
+            <dd>{dayAndHour(h.discharged_at)}</dd>
+          </>
+        ) : null}
+      </dl>
+      <p className="mt-3 text-xs text-muted-foreground">
+        Solo lectura. Para saber cómo sigue, comunicate con la clínica.
+      </p>
+    </div>
+  );
 }
 
 /** Cambio de traslado: único write del dueño en hotel. No hay reservar ni cancelar. */
@@ -170,7 +280,7 @@ function HotelDetail({ item, today }: { item: TimelineItem; today: string }) {
 function TimelineCard({ item, today }: { item: TimelineItem; today: string }) {
   const [open, setOpen] = useState(false);
   const detailId = `tl-${item.key.replace(/\W+/g, "-")}`;
-  const isHotel = item.module === "hotel";
+  const canExpand = item.module === "hotel" || item.module === "vet";
   return (
     <li className="min-w-0">
       <p className="mb-1 text-xs font-medium text-muted-foreground">{dateRange(item)}</p>
@@ -188,10 +298,10 @@ function TimelineCard({ item, today }: { item: TimelineItem; today: string }) {
             <p className="truncate text-sm font-semibold text-foreground">{item.title}</p>
             <p className="text-xs text-muted-foreground">{item.statusLabel}</p>
           </div>
-          {isHotel ? (
+          {canExpand ? (
             <button
               type="button"
-              className="min-h-11 shrink-0 rounded-xl px-3 text-sm font-medium text-primary underline-offset-2 hover:underline"
+              className="min-h-11 shrink-0 rounded-xl px-3 text-sm font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               aria-expanded={open}
               aria-controls={detailId}
               onClick={() => setOpen((v) => !v)}
@@ -200,9 +310,18 @@ function TimelineCard({ item, today }: { item: TimelineItem; today: string }) {
             </button>
           ) : null}
         </div>
-        {isHotel && open ? (
+        {item.module === "hotel" && open ? (
           <div id={detailId}>
             <HotelDetail item={item} today={today} />
+          </div>
+        ) : null}
+        {item.module === "vet" && open ? (
+          <div id={detailId}>
+            {item.hospitalization ? (
+              <HospitalizationDetail item={item} />
+            ) : (
+              <VetDetail item={item} />
+            )}
           </div>
         ) : null}
         {item.module === "spa" ? (
@@ -217,9 +336,6 @@ function TimelineCard({ item, today }: { item: TimelineItem; today: string }) {
             </Link>
             .
           </p>
-        ) : null}
-        {item.module === "vet" ? (
-          <p className="mt-2 text-xs text-muted-foreground">Solo lectura. No se edita desde acá.</p>
         ) : null}
       </div>
     </li>
@@ -248,6 +364,17 @@ export function OwnerTimeline({
     enabled: hotelOn && !blocked,
   });
   const appts = useQuery({ ...appointmentsQuery, enabled: !blocked });
+  const vetAppts = useQuery({
+    queryKey: ["me", "veterinary-appointments"],
+    queryFn: () => api<{ items: OwnerVetAppointment[] }>("/me/veterinary/appointments"),
+    enabled: vetOn && !blocked,
+  });
+
+  const vetHosp = useQuery({
+    queryKey: ["me", "veterinary-hospitalizations"],
+    queryFn: () => api<{ items: OwnerVetHospitalization[] }>("/me/veterinary/hospitalizations"),
+    enabled: vetOn && !blocked,
+  });
 
   const active = clampOwnerFilter(filter, modules);
   const chips = ownerFilterChips(modules);
@@ -257,13 +384,24 @@ export function OwnerTimeline({
         modules,
         hotel: hotel.data?.items ?? [],
         appointments: appts.data ?? [],
+        vetAppointments: vetAppts.data?.items ?? [],
+        vetHospitalizations: vetHosp.data?.items ?? [],
+        today,
       }),
-    [modules, hotel.data, appts.data],
+    [modules, hotel.data, appts.data, vetAppts.data, vetHosp.data, today],
   );
-  const { upcoming, past } = splitUpcomingPast(filterTimeline(items, active), today);
-  const loading = hotel.isLoading || appts.isLoading;
+  const visible = filterTimeline(items, active);
+  const { upcoming, past } = splitUpcomingPast(visible, today);
+  const failed = hotel.isError || appts.isError || vetAppts.isError || vetHosp.isError;
+  const loading = hotel.isLoading || appts.isLoading || vetAppts.isLoading || vetHosp.isLoading;
+  // Cargando o con error no se sabe si hay algo: el vacío no es el error.
   const showVetNote =
-    vetOn && (active === "all" || active === "vet") && !items.some((i) => i.module === "vet");
+    vetOn &&
+    vetAppts.isSuccess &&
+    vetHosp.isSuccess &&
+    (active === "all" || active === "vet") &&
+    !items.some((i) => i.module === "vet");
+  const filterCount = upcoming.length + past.length;
 
   return (
     <>
@@ -299,6 +437,24 @@ export function OwnerTimeline({
             No pudimos cargar tus reservas de hotel.
           </p>
         ) : null}
+        {appts.isError ? (
+          <p role="alert" className="text-sm text-destructive">
+            No pudimos cargar tus turnos de spa.
+          </p>
+        ) : null}
+        {vetAppts.isError ? (
+          <p role="alert" className="text-sm text-destructive">
+            No pudimos cargar tus consultas de veterinaria.
+          </p>
+        ) : null}
+        {vetHosp.isError ? (
+          <p role="alert" className="text-sm text-destructive">
+            No pudimos cargar las internaciones de tus mascotas.
+          </p>
+        ) : null}
+        <p className="sr-only" aria-live="polite">
+          {loading ? "Cargando servicios" : `${filterCount} servicios en esta lista`}
+        </p>
 
         {loading ? (
           <p className="text-sm text-muted-foreground" aria-live="polite">
@@ -310,7 +466,7 @@ export function OwnerTimeline({
               <TimelineCard key={item.key} item={item} today={today} />
             ))}
           </ol>
-        ) : (
+        ) : failed ? null : (
           <Empty message="No tenés servicios próximos." />
         )}
 
@@ -318,8 +474,8 @@ export function OwnerTimeline({
           <div className="card-soft p-4 text-sm text-muted-foreground">
             <p className="font-semibold text-foreground">Veterinaria</p>
             <p className="mt-1">
-              Tus consultas, documentos y hospitalización van a verse acá en solo lectura. Todavía
-              no están disponibles en el portal: consultá con el negocio.
+              Cuando tengas una consulta, un examen o una internación, lo vas a ver acá en solo
+              lectura. Para agendar, usá Servicios.
             </p>
           </div>
         ) : null}
