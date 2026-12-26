@@ -82,6 +82,9 @@ export const Route = createFileRoute("/_authenticated/panel/mascotas")({
     tab: search.tab === "razas" ? ("razas" as const) : ("fichas" as const),
     alta: search.alta === true || search.alta === "1" || search.alta === "true" ? true : undefined,
     from: search.from === "agenda" ? ("agenda" as const) : undefined,
+    // Desde el inicio del dueño: abrir la ficha o la edición de una mascota.
+    ...(typeof search["ver"] === "string" ? { ver: search["ver"] } : {}),
+    ...(typeof search["editar"] === "string" ? { editar: search["editar"] } : {}),
   }),
   head: () => ({
     meta: [
@@ -142,7 +145,7 @@ function Mascotas() {
   const { user } = useRouteContext({ from: "/_authenticated" });
   const navigate = useNavigate();
   const perms = permissionsFor(user?.role);
-  const { tab, alta, from } = useSearch({ from: "/_authenticated/panel/mascotas" });
+  const { tab, alta, from, ver, editar } = useSearch({ from: "/_authenticated/panel/mascotas" });
   const showRazas = perms.isAdmin;
   const activeTab = showRazas && tab === "razas" ? "razas" : "fichas";
   const setTab = (next: "fichas" | "razas") => {
@@ -281,6 +284,19 @@ function Mascotas() {
     }
     setEditing(pet);
   };
+
+  useEffect(() => {
+    const id = editar ?? ver;
+    if (!id || petsInfinite.isLoading || (editar && !owners.isSuccess)) return;
+    const pet = list.find((p) => p.id === id);
+    if (pet && editar) openEditPet(pet);
+    else if (pet) setSelected(pet);
+    void navigate({
+      to: "/panel/mascotas",
+      search: { tab: "fichas", alta: undefined, from: undefined },
+      replace: true,
+    });
+  }, [ver, editar, list, petsInfinite.isLoading, owners.isSuccess]);
 
   useEffect(() => {
     if (!selected?.id) return;
@@ -446,7 +462,7 @@ function Mascotas() {
 
   return (
     <AppShell
-      title="Mascotas"
+      title={perms.isCliente ? "Mis mascotas" : "Mascotas"}
       subtitle={
         perms.isCliente && user?.needs_pet
           ? "Paso 2 de 2: registrá a tu peludito para pedir turnos."
@@ -454,6 +470,8 @@ function Mascotas() {
           ? "Catálogo de razas para las fichas"
           : petsInfinite.isLoading
             ? "Cargando fichas…"
+            : perms.isCliente
+              ? `${totalPets} ${totalPets === 1 ? "mascota" : "mascotas"}`
             : perms.canManagePets
               ? `Arrastrá las fichas para ordenar · ${totalPets} ficha${totalPets === 1 ? "" : "s"}`
               : `${totalPets} ficha${totalPets === 1 ? "" : "s"} registrada${totalPets === 1 ? "" : "s"}`
@@ -494,7 +512,12 @@ function Mascotas() {
         <BreedsManager />
       ) : (
         <>
-      <div className="card-soft flex items-center gap-3 p-4">
+      <div
+        className={cn(
+          "card-soft flex items-center gap-3 p-4",
+          perms.isCliente && totalPets < 6 && !q && "hidden",
+        )}
+      >
         <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
         <Input
           value={q}
@@ -933,10 +956,9 @@ function Mascotas() {
                 className="h-11 rounded-xl"
               />
             </div>
+            {perms.canPickOwners ? (
             <div className="space-y-2">
               <Label>Humano principal *</Label>
-              {perms.canPickOwners ? (
-                <>
               <select
                 className="flex h-11 w-full rounded-xl border border-input bg-background px-3 text-sm"
                 value={form.owner_id_1}
@@ -957,13 +979,8 @@ function Mascotas() {
               >
                 + Crear humano de compañía
               </button>
-                </>
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  Queda a tu nombre ({user?.email}). El spa te verá como humano de compañía.
-                </p>
-              )}
             </div>
+            ) : null}
             {perms.canPickOwners ? (
             <div className="space-y-2">
               <Label>2.º humano (opcional)</Label>

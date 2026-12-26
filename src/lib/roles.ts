@@ -91,9 +91,13 @@ export function panelNavLabel(path: string, role?: string | null): string {
   return PANEL_MODULES.find((m) => m.path === path)?.label ?? path;
 }
 
+/** Inicio del dueño (vista tipo app). Se centra en sus mascotas: sin ese módulo no existe. */
+export const OWNER_HOME_PATH = "/panel/inicio";
+
 export function homeForRole(role: string | undefined | null, modules?: string[]): string {
   const r = normalizeRole(role);
   const paths = pathsForModules(modules, role);
+  if (r === "cliente" && paths.includes("/panel/mascotas")) return OWNER_HOME_PATH;
   const preferred =
     r === "cliente"
       ? ["/panel/precios", "/panel/agenda", "/panel/mascotas"]
@@ -125,6 +129,9 @@ export function canAccessPath(
     return canAccessAyuda(role);
   }
   const tabs = pathsForModules(modules, role);
+  if (pathname === OWNER_HOME_PATH) {
+    return r === "cliente" && tabs.includes("/panel/mascotas");
+  }
   if (pathname === "/panel" || pathname === "/panel/") {
     return tabs.includes("/panel");
   }

@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -6,13 +6,12 @@ import { ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Empty } from "@/components/ui-kit";
 import { api } from "@/lib/api";
-import { appointmentsQuery } from "@/lib/spa-queries";
+import { useOwnerTimelineItems } from "@/lib/use-owner-timeline";
 import { cn } from "@/lib/utils";
 import {
   MODULE_LABEL,
   PICKUP_LABELS,
   PICKUP_MODES,
-  buildOwnerTimeline,
   canChangePickup,
   clampOwnerFilter,
   filterTimeline,
@@ -29,8 +28,6 @@ import {
   type OwnerFilter,
   type OwnerHotelReservation,
   type OwnerModule,
-  type OwnerVetAppointment,
-  type OwnerVetHospitalization,
   type PickupMode,
   type TimelineItem,
 } from "@/lib/owner-timeline";
@@ -352,44 +349,15 @@ export function OwnerTimeline({
   pendingConsents?: number;
   consentGate?: ReactNode;
 }) {
-  const hotelOn = modules.includes("hotel");
   const vetOn = modules.includes("vet");
   const [filter, setFilter] = useState<OwnerFilter>("all");
   const today = todayIso();
   const blocked = isTimelineBlocked(pendingConsents);
 
-  const hotel = useQuery({
-    queryKey: ["me", "hotel-reservations"],
-    queryFn: () => api<{ items: OwnerHotelReservation[] }>("/me/hotel/reservations"),
-    enabled: hotelOn && !blocked,
-  });
-  const appts = useQuery({ ...appointmentsQuery, enabled: !blocked });
-  const vetAppts = useQuery({
-    queryKey: ["me", "veterinary-appointments"],
-    queryFn: () => api<{ items: OwnerVetAppointment[] }>("/me/veterinary/appointments"),
-    enabled: vetOn && !blocked,
-  });
-
-  const vetHosp = useQuery({
-    queryKey: ["me", "veterinary-hospitalizations"],
-    queryFn: () => api<{ items: OwnerVetHospitalization[] }>("/me/veterinary/hospitalizations"),
-    enabled: vetOn && !blocked,
-  });
+  const { items, hotel, appts, vetAppts, vetHosp } = useOwnerTimelineItems(modules, !blocked);
 
   const active = clampOwnerFilter(filter, modules);
   const chips = ownerFilterChips(modules);
-  const items = useMemo(
-    () =>
-      buildOwnerTimeline({
-        modules,
-        hotel: hotel.data?.items ?? [],
-        appointments: appts.data ?? [],
-        vetAppointments: vetAppts.data?.items ?? [],
-        vetHospitalizations: vetHosp.data?.items ?? [],
-        today,
-      }),
-    [modules, hotel.data, appts.data, vetAppts.data, vetHosp.data, today],
-  );
   const visible = filterTimeline(items, active);
   const { upcoming, past } = splitUpcomingPast(visible, today);
   const failed = hotel.isError || appts.isError || vetAppts.isError || vetHosp.isError;

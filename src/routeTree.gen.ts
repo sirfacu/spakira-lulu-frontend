@@ -21,6 +21,7 @@ import { Route as AuthenticatedPanelAyudaRouteImport } from './routes/_authentic
 import { Route as AuthenticatedPanelCompletarRouteImport } from './routes/_authenticated/panel.completar'
 import { Route as AuthenticatedPanelConfiguracionRouteImport } from './routes/_authenticated/panel.configuracion'
 import { Route as AuthenticatedPanelHotelRouteImport } from './routes/_authenticated/panel.hotel'
+import { Route as AuthenticatedPanelInicioRouteImport } from './routes/_authenticated/panel.inicio'
 import { Route as AuthenticatedPanelInventarioRouteImport } from './routes/_authenticated/panel.inventario'
 import { Route as AuthenticatedPanelMascotasRouteImport } from './routes/_authenticated/panel.mascotas'
 import { Route as AuthenticatedPanelMisServiciosRouteImport } from './routes/_authenticated/panel.mis-servicios'
@@ -116,6 +117,12 @@ const AuthenticatedPanelHotelRoute = AuthenticatedPanelHotelRouteImport.update({
   path: '/panel/hotel',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedPanelInicioRoute =
+  AuthenticatedPanelInicioRouteImport.update({
+    id: '/panel/inicio',
+    path: '/panel/inicio',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedPanelInventarioRoute =
   AuthenticatedPanelInventarioRouteImport.update({
     id: '/panel/inventario',
@@ -318,6 +325,7 @@ export interface FileRoutesByFullPath {
   '/panel/completar': typeof AuthenticatedPanelCompletarRoute
   '/panel/configuracion': typeof AuthenticatedPanelConfiguracionRoute
   '/panel/hotel': typeof AuthenticatedPanelHotelRouteWithChildren
+  '/panel/inicio': typeof AuthenticatedPanelInicioRoute
   '/panel/inventario': typeof AuthenticatedPanelInventarioRoute
   '/panel/mascotas': typeof AuthenticatedPanelMascotasRoute
   '/panel/mis-servicios': typeof AuthenticatedPanelMisServiciosRoute
@@ -362,6 +370,7 @@ export interface FileRoutesByTo {
   '/panel/ayuda': typeof AuthenticatedPanelAyudaRouteWithChildren
   '/panel/completar': typeof AuthenticatedPanelCompletarRoute
   '/panel/configuracion': typeof AuthenticatedPanelConfiguracionRoute
+  '/panel/inicio': typeof AuthenticatedPanelInicioRoute
   '/panel/inventario': typeof AuthenticatedPanelInventarioRoute
   '/panel/mascotas': typeof AuthenticatedPanelMascotasRoute
   '/panel/mis-servicios': typeof AuthenticatedPanelMisServiciosRoute
@@ -409,6 +418,7 @@ export interface FileRoutesById {
   '/_authenticated/panel/completar': typeof AuthenticatedPanelCompletarRoute
   '/_authenticated/panel/configuracion': typeof AuthenticatedPanelConfiguracionRoute
   '/_authenticated/panel/hotel': typeof AuthenticatedPanelHotelRouteWithChildren
+  '/_authenticated/panel/inicio': typeof AuthenticatedPanelInicioRoute
   '/_authenticated/panel/inventario': typeof AuthenticatedPanelInventarioRoute
   '/_authenticated/panel/mascotas': typeof AuthenticatedPanelMascotasRoute
   '/_authenticated/panel/mis-servicios': typeof AuthenticatedPanelMisServiciosRoute
@@ -456,6 +466,7 @@ export interface FileRouteTypes {
     | '/panel/completar'
     | '/panel/configuracion'
     | '/panel/hotel'
+    | '/panel/inicio'
     | '/panel/inventario'
     | '/panel/mascotas'
     | '/panel/mis-servicios'
@@ -500,6 +511,7 @@ export interface FileRouteTypes {
     | '/panel/ayuda'
     | '/panel/completar'
     | '/panel/configuracion'
+    | '/panel/inicio'
     | '/panel/inventario'
     | '/panel/mascotas'
     | '/panel/mis-servicios'
@@ -546,6 +558,7 @@ export interface FileRouteTypes {
     | '/_authenticated/panel/completar'
     | '/_authenticated/panel/configuracion'
     | '/_authenticated/panel/hotel'
+    | '/_authenticated/panel/inicio'
     | '/_authenticated/panel/inventario'
     | '/_authenticated/panel/mascotas'
     | '/_authenticated/panel/mis-servicios'
@@ -674,6 +687,13 @@ declare module '@tanstack/react-router' {
       path: '/panel/hotel'
       fullPath: '/panel/hotel'
       preLoaderRoute: typeof AuthenticatedPanelHotelRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/panel/inicio': {
+      id: '/_authenticated/panel/inicio'
+      path: '/panel/inicio'
+      fullPath: '/panel/inicio'
+      preLoaderRoute: typeof AuthenticatedPanelInicioRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/panel/inventario': {
@@ -958,6 +978,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedPanelCompletarRoute: typeof AuthenticatedPanelCompletarRoute
   AuthenticatedPanelConfiguracionRoute: typeof AuthenticatedPanelConfiguracionRoute
   AuthenticatedPanelHotelRoute: typeof AuthenticatedPanelHotelRouteWithChildren
+  AuthenticatedPanelInicioRoute: typeof AuthenticatedPanelInicioRoute
   AuthenticatedPanelInventarioRoute: typeof AuthenticatedPanelInventarioRoute
   AuthenticatedPanelMascotasRoute: typeof AuthenticatedPanelMascotasRoute
   AuthenticatedPanelMisServiciosRoute: typeof AuthenticatedPanelMisServiciosRoute
@@ -989,6 +1010,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedPanelCompletarRoute: AuthenticatedPanelCompletarRoute,
   AuthenticatedPanelConfiguracionRoute: AuthenticatedPanelConfiguracionRoute,
   AuthenticatedPanelHotelRoute: AuthenticatedPanelHotelRouteWithChildren,
+  AuthenticatedPanelInicioRoute: AuthenticatedPanelInicioRoute,
   AuthenticatedPanelInventarioRoute: AuthenticatedPanelInventarioRoute,
   AuthenticatedPanelMascotasRoute: AuthenticatedPanelMascotasRoute,
   AuthenticatedPanelMisServiciosRoute: AuthenticatedPanelMisServiciosRoute,

@@ -164,7 +164,8 @@ export type TimelineAppointmentInput = {
   id: string;
   starts_at: string;
   status: string;
-  pets?: { name?: string | null } | null;
+  pet_id?: string | null;
+  pets?: { id?: string | null; name?: string | null } | null;
   services?: { name?: string | null; category?: string | null } | null;
 };
 
@@ -212,6 +213,7 @@ export type TimelineItem = {
   /** ISO completo, para mostrar la hora de spa y veterinaria. */
   startsAt?: string;
   title: string;
+  petId?: string | undefined;
   petName: string;
   statusLabel: string;
   reservation?: OwnerHotelReservation;
@@ -315,6 +317,7 @@ export function buildOwnerTimeline(input: {
         startsOn: isoDay(r.starts_on),
         endsOn: isoDay(r.ends_on || r.starts_on),
         title: `${r.pet_name} · ${daycare ? "jornada" : "estadía"}`,
+        petId: r.pet_id,
         petName: r.pet_name,
         statusLabel: hotelStatusLabel(r.status, r.stay_status),
         reservation: r,
@@ -336,6 +339,7 @@ export function buildOwnerTimeline(input: {
       endsOn: day,
       startsAt: a.starts_at,
       title: `${a.services?.name || "Servicio"} · ${a.pets?.name || "Mascota"}`,
+      petId: a.pets?.id ?? a.pet_id ?? undefined,
       petName: a.pets?.name || "Mascota",
       statusLabel: apptStatusLabel(a.status),
     });
@@ -354,6 +358,7 @@ export function buildOwnerTimeline(input: {
         endsOn: day,
         startsAt: a.starts_at,
         title: `${a.service_name || "Consulta"} · ${a.pet_name || "Mascota"}`,
+        petId: a.pet_id,
         petName: a.pet_name || "Mascota",
         statusLabel: vetAppointmentStatusLabel(a.status),
         vetAppointment: a,
@@ -373,6 +378,7 @@ export function buildOwnerTimeline(input: {
         endsOn: lastDay > startsOn ? lastDay : startsOn,
         startsAt: h.admitted_at,
         title: `Internación · ${h.pet_name || "Mascota"}`,
+        petId: h.pet_id,
         petName: h.pet_name || "Mascota",
         statusLabel,
         hospitalization: h,

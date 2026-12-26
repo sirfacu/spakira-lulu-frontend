@@ -34,7 +34,7 @@ describe("roles", () => {
   it("homes by role", () => {
     expect(homeForRole("admin")).toBe("/panel");
     expect(homeForRole("colaborador")).toBe("/panel/agenda");
-    expect(homeForRole("cliente")).toBe("/panel/precios");
+    expect(homeForRole("cliente")).toBe("/panel/inicio");
   });
 
   it("labels colaborador as Staff", () => {

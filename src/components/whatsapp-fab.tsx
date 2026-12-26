@@ -4,6 +4,8 @@ import { usePublicBusiness } from "@/components/legal-layout";
 import { fetchMe, getToken, mayHaveSession, roleFromAccessToken } from "@/lib/api";
 import { buildWhatsAppLink } from "@/lib/whatsapp-link";
 import { shouldShowWhatsAppFab } from "@/lib/whatsapp-fab-visibility";
+import { isOwnerApp } from "@/lib/owner-app";
+import { cn } from "@/lib/utils";
 
 const DEFAULT_MESSAGE =
   "Hola Spa Kira, me gustaría consultar sobre sus servicios. ¿Me pueden ayudar?";
@@ -49,7 +51,13 @@ export function PublicWhatsAppFab() {
       target="_blank"
       rel="noopener noreferrer"
       aria-label={`Chatear por WhatsApp con ${trade}`}
-      className="fixed bottom-5 right-5 z-40 grid h-14 w-14 place-items-center rounded-full bg-[#25D366] text-white shadow-lg ring-4 ring-[#25D366]/20 transition-transform hover:scale-105 hover:shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:bottom-6 sm:right-6"
+      className={cn(
+        "fixed right-5 z-40 grid h-14 w-14 place-items-center rounded-full bg-[#25D366] text-white shadow-lg ring-4 ring-[#25D366]/20 transition-transform hover:scale-105 hover:shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:right-6",
+        // En el celular, el dueño lo tiene solo en Perfil y por encima de la barra inferior.
+        onPanel && isOwnerApp(me.data)
+          ? cn("bottom-28 lg:bottom-6", pathname !== "/panel/propietarios" && "max-lg:hidden")
+          : "bottom-5 sm:bottom-6",
+      )}
     >
       <WhatsAppIcon className="h-7 w-7" />
     </a>

@@ -502,3 +502,50 @@ html:has([data-env-banner]) {
 .home-chip-scroller {
   scroll-snap-type: x proximity;
 }
+
+/* Sombra arriba y abajo mientras quede contenido por deslizar (menú del panel). */
+.scroll-hint-y {
+  background:
+    linear-gradient(var(--sidebar) 40%, transparent) top / 100% 2.5rem no-repeat local,
+    linear-gradient(transparent, var(--sidebar) 60%) bottom / 100% 2.5rem no-repeat local,
+    linear-gradient(color-mix(in oklab, var(--primary) 22%, transparent), transparent) top / 100%
+      0.75rem no-repeat scroll,
+    linear-gradient(transparent, color-mix(in oklab, var(--primary) 22%, transparent)) bottom / 100%
+      0.75rem no-repeat scroll;
+}
+
+/* Placa de collar con el nombre de la mascota (inicio del dueño). */
+.bone-tag {
+  position: relative;
+  display: block;
+  width: fit-content;
+  max-width: calc(100% - 2.5rem);
+  margin-left: 0.75rem;
+  padding: 0.8rem 1.5rem;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 1.3rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.bone-tag::before,
+.bone-tag::after {
+  content: "";
+  position: absolute;
+  top: -0.25rem;
+  bottom: -0.25rem;
+  width: 1.75rem;
+  background:
+    radial-gradient(circle at 50% 26%, var(--primary) 0 0.85rem, transparent 0.9rem),
+    radial-gradient(circle at 50% 74%, var(--primary) 0 0.85rem, transparent 0.9rem);
+}
+.bone-tag::before {
+  left: -0.875rem;
+}
+.bone-tag::after {
+  right: -0.875rem;
+}
+.bone-tag > span {
+  position: relative;
+  z-index: 1;
+}

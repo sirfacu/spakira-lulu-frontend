@@ -176,7 +176,7 @@ describe("homeForUser (landing)", () => {
   it("multi-puesto y cliente conservan el landing de siempre", () => {
     expect(homeForUser(multi)).toBe("/panel/agenda");
     expect(homeForUser(cliente)).toBe(homeForRole("cliente", cliente.modules));
-    expect(homeForUser(cliente)).toBe("/panel/precios");
+    expect(homeForUser(cliente)).toBe("/panel/inicio");
   });
 
   it("no manda a una ruta que la guía rebota (colaborador sin agenda)", () => {
@@ -195,7 +195,7 @@ describe("homeForUser (landing)", () => {
   it("homeForRole legacy no cambia", () => {
     expect(homeForRole("admin")).toBe("/panel");
     expect(homeForRole("colaborador")).toBe("/panel/agenda");
-    expect(homeForRole("cliente")).toBe("/panel/precios");
+    expect(homeForRole("cliente")).toBe("/panel/inicio");
   });
 
   it("landing de cada persona es una ruta que su propia guía acepta", () => {

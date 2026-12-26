@@ -1,5 +1,5 @@
 import { pageTitle } from "@/lib/page-title";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -73,6 +73,14 @@ import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/panel/precios")({
   beforeLoad: requirePathAccess("/panel/precios"),
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...(search["modulo"] === "spa" ||
+    search["modulo"] === "hotel" ||
+    search["modulo"] === "veterinary"
+      ? { modulo: search["modulo"] as "spa" | "hotel" | "veterinary" }
+      : {}),
+    ...(typeof search["pet"] === "string" ? { pet: search["pet"] } : {}),
+  }),
   head: () => ({
     meta: [
       { title: pageTitle("Servicios") },
@@ -191,6 +199,7 @@ function publishBadge(s: Service): { label: string; className: string } {
 }
 
 function Servicios() {
+  const search = Route.useSearch();
   const navigate = useNavigate();
   const { user } = useRouteContext({ from: "/_authenticated" });
   const veterinaryOn = Boolean(
@@ -226,11 +235,20 @@ function Servicios() {
   const [detailService, setDetailService] = useState<Service | null>(null);
   const [pendingDelete, setPendingDelete] = useState<{ name: string; id: string } | null>(null);
   const [materialDrafts, setMaterialDrafts] = useState<ServiceMaterialDraft[]>([]);
-  const [clientPetId, setClientPetId] = useState("");
-  const [moduleTab, setModuleTab] = useState<ModuleTab>("spa");
+  const [clientPetId, setClientPetId] = useState(search.pet ?? "");
+  const [moduleTab, setModuleTab] = useState<ModuleTab>(
+    (search.modulo === "hotel" && hotelOn) || (search.modulo === "veterinary" && veterinaryOn)
+      ? search.modulo
+      : "spa",
+  );
   const [vetSection, setVetSection] = useState<VetSection>("consultas");
   const [consultServiceId, setConsultServiceId] = useState("");
   const [consultAt, setConsultAt] = useState("");
+  const consultRef = useRef<HTMLElement>(null);
+  // El formulario queda al final de la lista: al elegir la consulta hay que llevar ahí.
+  useEffect(() => {
+    if (consultServiceId) consultRef.current?.scrollIntoView({ block: "start" });
+  }, [consultServiceId]);
   const includeAntipulgas = form.activities.includes("pulgas");
   const antipulgasRule = useQuery({
     queryKey: ["antipulgas-config"],
@@ -391,14 +409,26 @@ function Servicios() {
     });
   }, [list, moduleTab, canManage]);
 
+  // El dueño primero ve lo que puede agendar; exámenes e internación son informativos.
+  const vetBookingFirst = perms.isCliente && moduleTab === "veterinary";
+  const modulos = (
+    <ServiciosModulos
+      tab={moduleTab}
+      isAdmin={canManage}
+      isCliente={perms.isCliente}
+      petId={selectedClientPet?.id ?? ""}
+      {...(canManage && moduleTab === "veterinary" ? { vetSection } : {})}
+    />
+  );
+
   return (
     <AppShell
-      title="Servicios"
+      title={perms.isCliente ? "Agendar" : "Servicios"}
       subtitle={
         canManage
           ? "Editá, publicá y definí precios por módulo."
           : perms.isCliente
-            ? "Ves solo lo publicado. En spa el valor se confirma en la cita."
+            ? "El valor de spa se confirma en recepción."
             : "Personal consulta. Ve precios de lista. No edita."
       }
       actions={
@@ -759,17 +789,28 @@ function Servicios() {
       ) : (
         <>
           <div className="text-center">
-            <span className="font-script text-3xl text-accent">Nuestros</span>
-            <h2 className="font-display text-3xl font-bold text-primary">Servicios</h2>
-            <div className="gold-rule mx-auto mt-4 max-w-xs" />
+            <span className={cn("font-script text-3xl text-accent", perms.isCliente && "max-lg:hidden")}>
+              Nuestros
+            </span>
+            <h2
+              className={cn(
+                "font-display text-3xl font-bold text-primary",
+                perms.isCliente && "max-lg:hidden",
+              )}
+            >
+              Servicios
+            </h2>
+            <div
+              className={cn("gold-rule mx-auto mt-4 max-w-xs", perms.isCliente && "max-lg:hidden")}
+            />
             {!canManage ? (
               <p className="mt-3 text-sm text-muted-foreground">
                 {perms.isCliente
                   ? breedHint.data?.price_min != null
-                    ? `Referencia según la raza de ${selectedClientPet?.name ?? "tu mascota"}. El valor final se confirma al llegar.`
+                    ? `Referencia según la raza de ${selectedClientPet?.name ?? "tu mascota"}. El valor final se confirma en recepción.`
                     : selectedClientPet
                       ? "Elegí un servicio y agendá. Si tenemos rango para su raza, lo verás abajo."
-                      : "Elegí un servicio y agendá. El valor se confirma al llegar."
+                      : "Elegí un servicio y agendá. El valor se confirma en recepción."
                   : "Como Staff solo podés consultar. Crear, editar o programar es solo admin."}
               </p>
             ) : null}
@@ -848,13 +889,7 @@ function Servicios() {
             </Tabs>
           ) : null}
 
-          <ServiciosModulos
-            tab={moduleTab}
-            isAdmin={canManage}
-            isCliente={perms.isCliente}
-            petId={selectedClientPet?.id ?? ""}
-            {...(canManage && moduleTab === "veterinary" ? { vetSection } : {})}
-          />
+          {vetBookingFirst ? null : modulos}
 
           {moduleTab === "hotel" && canManage ? (
             <div className="mt-6">
@@ -999,7 +1034,7 @@ function Servicios() {
                         onClick={() =>
                           void navigate({
                             to: "/panel/agenda",
-                            search: { service: s.id, google: undefined },
+                            search: { service: s.id, google: undefined, pet: selectedClientPet?.id },
                           })
                         }
                       >
@@ -1057,8 +1092,10 @@ function Servicios() {
       />
           )}
 
+          {vetBookingFirst ? modulos : null}
+
       {consultServiceId && perms.isCliente ? (
-        <section className="card-soft mt-6 p-5">
+        <section ref={consultRef} className="card-soft mt-6 scroll-mt-32 p-5">
           <h2 className="font-display text-xl font-bold text-primary">Agendar consulta</h2>
           <p className="mt-1 text-sm text-muted-foreground">
             El negocio asigna el veterinario. El pago queda para recepción.

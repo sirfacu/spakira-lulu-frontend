@@ -46,6 +46,19 @@ const KIND_LABEL: Record<string, string> = {
   vet_consult: "Consulta",
 };
 
+/** "Viernes, 25 de diciembre, 7:56 p. m." */
+function pendingWhen(item: PendingItem): string {
+  const day = { weekday: "long", day: "numeric", month: "long" } as const;
+  const text = item.starts_at
+    ? new Date(item.starts_at).toLocaleString("es-CO", {
+        ...day,
+        hour: "numeric",
+        minute: "2-digit",
+      })
+    : new Date(`${(item.starts_on ?? "").slice(0, 10)}T12:00:00`).toLocaleDateString("es-CO", day);
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 export function ServiciosModulos({
   tab,
   isAdmin,
@@ -77,7 +90,7 @@ export function ServiciosModulos({
     mutationFn: (body: Record<string, unknown>) =>
       api("/servicios/solicitudes", { method: "POST", body }),
     onSuccess: async () => {
-      toast.success("Quedó pendiente. Recepción lo cobra después.");
+      toast.success("¡Listo! Tu lugar quedó guardado. Pagás en recepción.");
       await refresh();
     },
     onError: (error: Error) => toast.error(error.message),
@@ -122,9 +135,9 @@ export function ServiciosModulos({
     <div className="mt-8 space-y-6">
       {isCliente && pending.length ? (
         <section className="card-soft p-5">
-          <h2 className="font-display text-xl font-bold text-primary">Pendiente de cobro</h2>
+          <h2 className="font-display text-xl font-bold text-primary">Ya tenés tu lugar</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            El lugar queda guardado. Recepción cobra después. Podés cancelar mientras no esté cobrado.
+            Pagás en recepción. ¿Cambiaron los planes? Podés cancelar acá.
           </p>
           <ul className="mt-3 grid gap-2">
             {pending.map((item) => (
@@ -132,10 +145,12 @@ export function ServiciosModulos({
                 key={item.id}
                 className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-secondary/60 px-4 py-3 text-sm"
               >
-                <span>
-                  {KIND_LABEL[item.kind] ?? item.kind} · {cop(item.amount)}
-                  {item.starts_on ? ` · ${item.starts_on}` : ""}
-                  {item.starts_at ? ` · ${new Date(item.starts_at).toLocaleString("es-CO")}` : ""}
+                <span className="min-w-0">
+                  <span className="block font-semibold">{KIND_LABEL[item.kind] ?? item.kind}</span>
+                  {item.starts_at || item.starts_on ? (
+                    <span className="block text-muted-foreground">{pendingWhen(item)}</span>
+                  ) : null}
+                  <span className="block">{cop(item.amount)}</span>
                 </span>
                 <Button type="button" variant="outline" onClick={() => cancel.mutate(item.id)}>
                   Cancelar

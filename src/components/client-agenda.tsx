@@ -145,10 +145,11 @@ export function ClientAgenda() {
   }, [search.pet, search.google, search.service, navigate]);
 
   useEffect(() => {
-    if (!serviceId && spaServices[0]?.id) setServiceId(spaServices[0].id);
-    if (serviceId && spaServices.length && !spaServices.some((s) => s.id === serviceId)) {
-      setServiceId(spaServices[0]?.id ?? "");
-    }
+    if (!spaServices.length) return;
+    // Con el valor previo: el servicio elegido en el catálogo se asigna en esta misma pasada.
+    setServiceId((prev) =>
+      spaServices.some((s) => s.id === prev) ? prev : (spaServices[0]?.id ?? ""),
+    );
   }, [spaServices, serviceId]);
 
   useEffect(() => {
