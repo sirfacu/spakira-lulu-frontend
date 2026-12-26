@@ -219,12 +219,15 @@ export function canRegisterSalePayment(sale: {
   status?: string | null;
   appointment_id?: string | null;
   payment_status?: string | null;
+  ticket_status?: string | null;
 }): boolean {
   const payment = (sale.payment_status ?? "").toLowerCase();
   return (
     sale.source === "cita" &&
     Boolean(sale.appointment_id) &&
     (sale.status ?? "activa") === "activa" &&
+    // Ya hay un pago con comprobante: se confirma en la caja, no se cobra otra vez.
+    sale.ticket_status !== "pendiente_validacion" &&
     Boolean(payment) &&
     payment !== "pagado" &&
     payment !== "anulado"

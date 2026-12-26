@@ -438,6 +438,8 @@ export function VentasCaja({
       await qc.invalidateQueries({ queryKey: ["ventas-pending"] });
       await qc.invalidateQueries({ queryKey: ["ventas-pending-validation"] });
       await qc.invalidateQueries({ queryKey: ["sales"] });
+      await qc.invalidateQueries({ queryKey: ["appointments"] });
+      await qc.invalidateQueries({ queryKey: ["finance"] });
     },
     onError: async (error: Error) => {
       setLive(error.message);
@@ -453,6 +455,8 @@ export function VentasCaja({
       toast.success("Pago confirmado");
       await qc.invalidateQueries({ queryKey: ["ventas-pending-validation"] });
       await qc.invalidateQueries({ queryKey: ["sales"] });
+      await qc.invalidateQueries({ queryKey: ["appointments"] });
+      await qc.invalidateQueries({ queryKey: ["finance"] });
     },
     onError: (error: Error) => {
       setLive(error.message);

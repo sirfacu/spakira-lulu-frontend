@@ -22,7 +22,7 @@ import {
   openSaleInvoice,
   getLocations,
 } from "@/lib/spa-queries";
-import { cop, dayKey, salePaymentMeta, shortDate } from "@/lib/format";
+import { cop, dayKey, isSameMonth, saleOriginLabel, salePaymentMeta, shortDate } from "@/lib/format";
 import { loadErrorMessage } from "@/lib/load-error";
 import { vatRowLabel } from "@/lib/vat";
 import { requirePathAccess } from "@/lib/route-access";
@@ -90,7 +90,7 @@ function Ventas() {
     .filter((s) => dayKey(new Date(s.sold_at)) === today)
     .reduce((a, s) => a + Number(s.total), 0);
   const monthTotal = all
-    .filter((s) => new Date(s.sold_at).getMonth() === new Date().getMonth())
+    .filter((s) => isSameMonth(new Date(s.sold_at), new Date()))
     .reduce((a, s) => a + Number(s.total), 0);
   const avg = all.length ? all.reduce((a, s) => a + Number(s.total), 0) / all.length : 0;
 
@@ -198,15 +198,7 @@ function Ventas() {
                               </button>
                             </td>
                             <td className="py-3 text-muted-foreground">
-                              {s.source === "cita"
-                                ? s.service_name
-                                  ? `Spa · Servicio${s.pet_name ? ` · ${s.pet_name}` : ""}`
-                                  : "Spa · Servicio"
-                                : s.source === "hotel"
-                                  ? "Hotel"
-                                  : s.source === "veterinary" || s.source === "veterinaria"
-                                    ? "Veterinaria"
-                                    : "Spa · Mostrador"}
+                              {saleOriginLabel(s)}
                             </td>
                             <td className="py-3 font-medium text-foreground">
                               {s.owners?.full_name ?? "—"}
@@ -341,13 +333,7 @@ function Ventas() {
                 </p>
                 <p>
                   <span className="text-muted-foreground">Módulo · </span>
-                  {saleDetail.source === "cita"
-                    ? `Spa · Servicio${saleDetail.pet_name ? ` · ${saleDetail.pet_name}` : ""}`
-                    : saleDetail.source === "hotel"
-                      ? "Hotel"
-                      : saleDetail.source === "veterinary" || saleDetail.source === "veterinaria"
-                        ? "Veterinaria"
-                        : "Spa · Mostrador"}
+                  {saleOriginLabel(saleDetail)}
                 </p>
                 <p>
                   <span className="text-muted-foreground">Cliente · </span>
@@ -477,7 +463,9 @@ function Ventas() {
                 <p className="text-xs text-muted-foreground">
                   {saleDetail.source === "cita"
                     ? "Esta venta de cita no tiene comprobante PDF."
-                    : "La venta de mostrador no genera comprobante PDF; el detalle de ítems está arriba."}
+                    : saleDetail.concept
+                      ? "El comprobante PDF se genera cuando se confirma el pago."
+                      : "La venta de mostrador no genera comprobante PDF; el detalle de ítems está arriba."}
                 </p>
               )}
             </div>

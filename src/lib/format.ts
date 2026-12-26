@@ -77,6 +77,9 @@ export const dayKey = (d: Date) => {
   return `${y}-${m}-${day}`;
 };
 
+/** Mismo mes del mismo año, en hora local. */
+export const isSameMonth = (a: Date, b: Date) => dayKey(a).slice(0, 7) === dayKey(b).slice(0, 7);
+
 export const initials = (name: string) =>
   name
     .split(" ")
@@ -139,6 +142,28 @@ export function appointmentStatusMeta(
 }
 
 /** Badge de pago en Ventas (cita/mostrador/hotel). */
+const SALE_MODULE: Record<string, string> = {
+  hotel: "Hotel",
+  veterinary: "Veterinaria",
+  veterinaria: "Veterinaria",
+};
+
+/** De dónde sale una venta: cita, concepto de la caja, hotel, veterinaria o mostrador. */
+export function saleOriginLabel(s: {
+  source?: string | null;
+  concept?: string | null;
+  pet_name?: string | null;
+}): string {
+  const pet = s.pet_name ? ` · ${s.pet_name}` : "";
+  const module = SALE_MODULE[s.source ?? ""];
+  if (s.concept) {
+    const name = s.concept.replace(/^(Servicio|Presentación|Vitrina) · /, "");
+    return `${module ?? "Spa"} · ${name}${pet}`;
+  }
+  if (s.source === "cita") return `Spa · Servicio${pet}`;
+  return module ?? "Spa · Mostrador";
+}
+
 export function salePaymentMeta(s: {
   payment_method?: string | null;
   payment_status?: string | null;
