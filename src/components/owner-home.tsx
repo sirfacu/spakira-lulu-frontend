@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { KiraLoader } from "@/components/kira-loader";
+import { PwaInstallCard } from "@/components/pwa-install-item";
 import { Button } from "@/components/ui/button";
 import { PhotoCropDialog } from "@/components/photo-crop-dialog";
 import { resolveMediaUrl, uploadPhoto } from "@/lib/api";
@@ -267,6 +268,8 @@ function PetHome({ pet, pets, onPick }: { pet: Pet; pets: Pet[]; onPick: (id: st
           <span className="block truncate">{pet.name}</span>
         </h2>
         {about ? <p className="-mt-2 text-sm text-muted-foreground">{about}</p> : null}
+
+        <PwaInstallCard />
 
         <SectionTitle>Lo próximo</SectionTitle>
         {next ? (
