@@ -2039,7 +2039,7 @@ export function VeterinaryHospTariffsPanel({
       <section className="rounded-xl border border-slate-200 bg-white p-4">
         <h2 className="text-sm font-semibold text-slate-900">Cargos pendientes / cobrar</h2>
         <p className="text-xs text-slate-500">
-          Se generan al egreso. Cobro mixto con medio de pago del catálogo.
+          Cargos pendientes de internación, consulta y examen. El cobro de recepción está en Cobro.
         </p>
         <label className="mt-2 block text-xs text-slate-600">
           Medio
@@ -2052,16 +2052,18 @@ export function VeterinaryHospTariffsPanel({
         <ul className="mt-3 divide-y divide-slate-100 text-sm">
           {(chargesQ.data?.items ?? []).map((c) => (
             <li key={c.id} className="flex items-center gap-2 py-2">
-              <input
-                type="checkbox"
-                checked={Boolean(selectedCharges[c.id])}
-                onChange={(e) =>
-                  setSelectedCharges((prev) => ({ ...prev, [c.id]: e.target.checked }))
-                }
-              />
-              <span>
-                {c.pet_name} · {c.description} · ${c.amount.toLocaleString("es-CO")}
-              </span>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={Boolean(selectedCharges[c.id])}
+                  onChange={(e) =>
+                    setSelectedCharges((prev) => ({ ...prev, [c.id]: e.target.checked }))
+                  }
+                />
+                <span>
+                  {c.pet_name} · {c.description} · ${c.amount.toLocaleString("es-CO")}
+                </span>
+              </label>
             </li>
           ))}
         </ul>
@@ -2082,7 +2084,9 @@ export function VeterinaryHospTariffsPanel({
           </button>
         )}
         {checkoutMut.isError ? (
-          <p className="mt-2 text-sm text-rose-600">{(checkoutMut.error as Error).message}</p>
+          <p className="mt-2 text-sm text-rose-600" role="alert">
+            {(checkoutMut.error as Error).message}
+          </p>
         ) : null}
       </section>
       ) : null}

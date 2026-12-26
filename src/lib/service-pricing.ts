@@ -18,6 +18,7 @@ export type BreedPriceHint = {
 
 export const DEFAULT_PRICE_NOTE =
   "Valor estimado. Puede variar en recepción según la mascota, medicado, tinte u otros adicionales.";
+export const HOTEL_SEED_PRICE_NOTE = "Semilla hotel · editable";
 
 export function servicePriceBounds(s: Pick<Service, "price" | "price_min" | "price_max">) {
   const min = s.price_min != null ? Number(s.price_min) : s.price != null ? Number(s.price) : null;
@@ -62,6 +63,16 @@ export function servicePriceHeadline(
   return servicePriceLabel(s);
 }
 
+/** Inicio: hotel muestra el valor de lista, no el de festivo o temporada. */
+export function servicePriceHeadlineForHome(
+  s: Pick<Service, "price" | "price_min" | "price_max" | "price_pending" | "category">,
+): string {
+  const headline = servicePriceHeadline(s);
+  if ((s.category || "spa") !== "hotel") return headline;
+  if (isPendingCatalogPrice(s)) return headline;
+  return `${headline} base`;
+}
+
 export const VET_PRICE_NOTE = "Valor de referencia. El monto final se confirma en recepción.";
 
 export function servicePriceNote(
@@ -73,6 +84,10 @@ export function servicePriceNote(
       return customNote;
     }
     return VET_PRICE_NOTE;
+  }
+  if ((s.category || "spa") === "hotel") {
+    if (!customNote || customNote === HOTEL_SEED_PRICE_NOTE) return "";
+    return customNote;
   }
   if (customNote) return customNote;
   if (isPendingCatalogPrice({ price_pending: s.price_pending ?? false, price: null, price_min: s.price_min ?? null, price_max: s.price_max ?? null })) {

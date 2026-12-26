@@ -296,15 +296,6 @@ export function ServiciosModulos({
 
       {tab === "veterinary" ? (
         <>
-          {!isAdmin || !vetSection || vetSection === "vacunas" ? (
-            !isAdmin ? (
-              <CatalogRead
-                title="Vacunas"
-                items={(data?.vaccines ?? []).filter((item) => item.enabled !== false)}
-                empty="No hay vacunas habilitadas."
-              />
-            ) : null
-          ) : null}
           {!isAdmin ? (
             <CatalogRead
               title="Exámenes y laboratorio"

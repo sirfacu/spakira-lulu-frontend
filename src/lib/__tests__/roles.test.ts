@@ -200,14 +200,14 @@ describe("roles", () => {
     ).toEqual([]);
     expect(
       veterinarySections({ role: "admin", veterinary_enabled: true }).map((section) => section.id),
-    ).toEqual(["consultas", "ordenes", "hospitalizacion", "tarifas", "plantillas"]);
+    ).toEqual(["consultas", "ordenes", "hospitalizacion", "cobro", "tarifas", "plantillas"]);
     expect(
       veterinarySections({
         role: "colaborador",
         veterinary_enabled: true,
         veterinary_capabilities: ["vet.schedule"],
       }).map((section) => section.id),
-    ).toEqual(["hospitalizacion"]);
+    ).toEqual(["hospitalizacion", "cobro"]);
     expect(
       veterinarySections({
         role: "colaborador",

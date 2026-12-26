@@ -7,11 +7,53 @@ import {
   isPendingCatalogPrice,
   servicePriceHeadline,
   servicePriceHeadlineForClient,
+  servicePriceHeadlineForHome,
   servicePriceNote,
   servicePriceNoteForClient,
 } from "@/lib/service-pricing";
 
 describe("service pricing visibility", () => {
+  it("shows hotel list price as base on the home card", () => {
+    expect(
+      servicePriceHeadlineForHome({
+        price: 55000,
+        price_min: 55000,
+        price_max: 55000,
+        category: "hotel",
+      }),
+    ).toBe(`${servicePriceHeadline({ price: 55000, price_min: 55000, price_max: 55000 })} base`);
+    expect(
+      servicePriceHeadlineForHome({
+        price: 55000,
+        price_min: 55000,
+        price_max: 55000,
+        category: "hotel",
+      }),
+    ).not.toMatch(/Desde/);
+    expect(
+      servicePriceHeadlineForHome({
+        price: 80000,
+        price_min: 80000,
+        price_max: 80000,
+        category: "spa",
+      }),
+    ).not.toMatch(/base/);
+  });
+
+  it("hides hotel seed notes and spa extras", () => {
+    expect(
+      servicePriceNote({
+        price_note: "Semilla hotel · editable",
+        price_min: 55000,
+        price_max: 55000,
+        category: "hotel",
+      }),
+    ).toBe("");
+    expect(
+      servicePriceNote({ price_note: null, price_min: 55000, price_max: 55000, category: "hotel" }),
+    ).toBe("");
+  });
+
   it("uses a veterinary note without spa extras", () => {
     expect(servicePriceNote({ price_note: null, price_min: 80000, price_max: 80000, category: "veterinary" })).toBe(
       "Valor de referencia. El monto final se confirma en recepción.",

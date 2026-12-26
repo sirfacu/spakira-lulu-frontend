@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { VeterinarySection } from "@/components/veterinary-section";
+import { VeterinaryOrders } from "@/components/veterinary-orders";
 import { veterinarySections } from "@/lib/roles";
 import { redirectDenied } from "@/lib/route-access";
 
@@ -12,6 +12,6 @@ export const Route = createFileRoute("/_authenticated/panel/veterinaria/ordenes"
     redirectDenied(context.user);
   },
   component: function VeterinaryOrdenes() {
-    return <VeterinarySection seccion="ordenes" />;
+    return <VeterinaryOrders />;
   },
 });

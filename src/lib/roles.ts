@@ -140,6 +140,7 @@ export const VETERINARY_SECTIONS = [
     label: "Hospitalización",
     capabilities: ["vet.write", "vet.exam", "vet.schedule"],
   },
+  { id: "cobro", path: "/panel/veterinaria/cobro", label: "Cobro", capabilities: ["vet.schedule"] },
   { id: "tarifas", path: "/panel/veterinaria/tarifas", label: "Cargos internación", capabilities: [] },
   {
     id: "plantillas",

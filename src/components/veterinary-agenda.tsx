@@ -28,7 +28,7 @@ type VetAppointment = {
   service_name: string;
   vet_name: string;
   starts_at: string;
-  status: "pendiente" | "confirmada" | "cancelada";
+  status: "pendiente" | "confirmada" | "terminada" | "cancelada";
 };
 
 type VetExamSlot = {
@@ -44,6 +44,11 @@ const STATUS_LABEL = {
   pendiente: "Pendiente",
   confirmada: "Confirmada",
   cancelada: "Cancelada",
+} as const;
+
+const STATUS_TEXT = {
+  ...STATUS_LABEL,
+  terminada: "Terminada",
 } as const;
 
 function dayKey(value: Date) {
@@ -233,11 +238,17 @@ export function VeterinaryWeek({
                           ) : null}
                         </div>
                       </div>
+                      {item.status === "terminada" ? (
+                        <p className="mt-2.5 text-xs text-muted-foreground">{STATUS_TEXT.terminada}</p>
+                      ) : (
                       <Select
                         value={item.status}
                         onValueChange={(status) => patch.mutate({ id: item.id, status })}
                       >
-                        <SelectTrigger className="mt-2.5 h-8 rounded-xl text-xs">
+                        <SelectTrigger
+                          className="mt-2.5 h-8 rounded-xl text-xs"
+                          aria-label={`Estado de ${item.pet_name}`}
+                        >
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -248,6 +259,7 @@ export function VeterinaryWeek({
                           ))}
                         </SelectContent>
                       </Select>
+                      )}
                     </article>
                   ))}
                   {examList.map((item) => (

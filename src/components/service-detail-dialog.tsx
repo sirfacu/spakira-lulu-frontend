@@ -14,6 +14,7 @@ import {
   isVariableServicePrice,
   servicePriceHeadline,
   servicePriceHeadlineForClient,
+  servicePriceHeadlineForHome,
   servicePriceLabel,
   servicePriceNote,
   servicePriceNoteForClient,
@@ -58,9 +59,11 @@ export function ServiceDetailDialog({
     ? breedPriceDetailLabel(breedHint)
     : petSelected && breedHint && !breedHint.has_profile
       ? COUNTER_VALIDATION_LABEL
-      : variable
-        ? servicePriceLabel(service)
-        : servicePriceHeadlineForClient(service, breedHint, petSelected);
+      : service.category === "hotel"
+        ? servicePriceHeadlineForHome(service)
+        : variable
+          ? servicePriceLabel(service)
+          : servicePriceHeadlineForClient(service, breedHint, petSelected);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

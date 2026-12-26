@@ -111,6 +111,7 @@ describe("sidebar matrix (mock A)", () => {
       "consultas",
       "ordenes",
       "hospitalizacion",
+      "cobro",
     ]);
     expect(hotelSections(vet)).toEqual([]);
   });

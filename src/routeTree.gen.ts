@@ -41,6 +41,7 @@ import { Route as AuthenticatedPanelHotelRecepcionRouteImport } from './routes/_
 import { Route as AuthenticatedPanelHotelRutasRouteImport } from './routes/_authenticated/panel.hotel.rutas'
 import { Route as AuthenticatedPanelHotelTarifasRouteImport } from './routes/_authenticated/panel.hotel.tarifas'
 import { Route as AuthenticatedPanelVeterinariaAgendaRouteImport } from './routes/_authenticated/panel.veterinaria.agenda'
+import { Route as AuthenticatedPanelVeterinariaCobroRouteImport } from './routes/_authenticated/panel.veterinaria.cobro'
 import { Route as AuthenticatedPanelVeterinariaConsultasRouteImport } from './routes/_authenticated/panel.veterinaria.consultas'
 import { Route as AuthenticatedPanelVeterinariaHospitalizacionRouteImport } from './routes/_authenticated/panel.veterinaria.hospitalizacion'
 import { Route as AuthenticatedPanelVeterinariaOrdenesRouteImport } from './routes/_authenticated/panel.veterinaria.ordenes'
@@ -233,6 +234,12 @@ const AuthenticatedPanelVeterinariaAgendaRoute =
     path: '/panel/veterinaria/agenda',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedPanelVeterinariaCobroRoute =
+  AuthenticatedPanelVeterinariaCobroRouteImport.update({
+    id: '/panel/veterinaria/cobro',
+    path: '/panel/veterinaria/cobro',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedPanelVeterinariaConsultasRoute =
   AuthenticatedPanelVeterinariaConsultasRouteImport.update({
     id: '/panel/veterinaria/consultas',
@@ -331,6 +338,7 @@ export interface FileRoutesByFullPath {
   '/panel/hotel/rutas': typeof AuthenticatedPanelHotelRutasRoute
   '/panel/hotel/tarifas': typeof AuthenticatedPanelHotelTarifasRoute
   '/panel/veterinaria/agenda': typeof AuthenticatedPanelVeterinariaAgendaRoute
+  '/panel/veterinaria/cobro': typeof AuthenticatedPanelVeterinariaCobroRoute
   '/panel/veterinaria/consultas': typeof AuthenticatedPanelVeterinariaConsultasRoute
   '/panel/veterinaria/hospitalizacion': typeof AuthenticatedPanelVeterinariaHospitalizacionRoute
   '/panel/veterinaria/ordenes': typeof AuthenticatedPanelVeterinariaOrdenesRoute
@@ -374,6 +382,7 @@ export interface FileRoutesByTo {
   '/panel/hotel/rutas': typeof AuthenticatedPanelHotelRutasRoute
   '/panel/hotel/tarifas': typeof AuthenticatedPanelHotelTarifasRoute
   '/panel/veterinaria/agenda': typeof AuthenticatedPanelVeterinariaAgendaRoute
+  '/panel/veterinaria/cobro': typeof AuthenticatedPanelVeterinariaCobroRoute
   '/panel/veterinaria/consultas': typeof AuthenticatedPanelVeterinariaConsultasRoute
   '/panel/veterinaria/hospitalizacion': typeof AuthenticatedPanelVeterinariaHospitalizacionRoute
   '/panel/veterinaria/ordenes': typeof AuthenticatedPanelVeterinariaOrdenesRoute
@@ -420,6 +429,7 @@ export interface FileRoutesById {
   '/_authenticated/panel/hotel/rutas': typeof AuthenticatedPanelHotelRutasRoute
   '/_authenticated/panel/hotel/tarifas': typeof AuthenticatedPanelHotelTarifasRoute
   '/_authenticated/panel/veterinaria/agenda': typeof AuthenticatedPanelVeterinariaAgendaRoute
+  '/_authenticated/panel/veterinaria/cobro': typeof AuthenticatedPanelVeterinariaCobroRoute
   '/_authenticated/panel/veterinaria/consultas': typeof AuthenticatedPanelVeterinariaConsultasRoute
   '/_authenticated/panel/veterinaria/hospitalizacion': typeof AuthenticatedPanelVeterinariaHospitalizacionRoute
   '/_authenticated/panel/veterinaria/ordenes': typeof AuthenticatedPanelVeterinariaOrdenesRoute
@@ -466,6 +476,7 @@ export interface FileRouteTypes {
     | '/panel/hotel/rutas'
     | '/panel/hotel/tarifas'
     | '/panel/veterinaria/agenda'
+    | '/panel/veterinaria/cobro'
     | '/panel/veterinaria/consultas'
     | '/panel/veterinaria/hospitalizacion'
     | '/panel/veterinaria/ordenes'
@@ -509,6 +520,7 @@ export interface FileRouteTypes {
     | '/panel/hotel/rutas'
     | '/panel/hotel/tarifas'
     | '/panel/veterinaria/agenda'
+    | '/panel/veterinaria/cobro'
     | '/panel/veterinaria/consultas'
     | '/panel/veterinaria/hospitalizacion'
     | '/panel/veterinaria/ordenes'
@@ -554,6 +566,7 @@ export interface FileRouteTypes {
     | '/_authenticated/panel/hotel/rutas'
     | '/_authenticated/panel/hotel/tarifas'
     | '/_authenticated/panel/veterinaria/agenda'
+    | '/_authenticated/panel/veterinaria/cobro'
     | '/_authenticated/panel/veterinaria/consultas'
     | '/_authenticated/panel/veterinaria/hospitalizacion'
     | '/_authenticated/panel/veterinaria/ordenes'
@@ -803,6 +816,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPanelVeterinariaAgendaRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/panel/veterinaria/cobro': {
+      id: '/_authenticated/panel/veterinaria/cobro'
+      path: '/panel/veterinaria/cobro'
+      fullPath: '/panel/veterinaria/cobro'
+      preLoaderRoute: typeof AuthenticatedPanelVeterinariaCobroRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/panel/veterinaria/consultas': {
       id: '/_authenticated/panel/veterinaria/consultas'
       path: '/panel/veterinaria/consultas'
@@ -952,6 +972,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedPanelVentasRoute: typeof AuthenticatedPanelVentasRoute
   AuthenticatedPanelIndexRoute: typeof AuthenticatedPanelIndexRoute
   AuthenticatedPanelVeterinariaAgendaRoute: typeof AuthenticatedPanelVeterinariaAgendaRoute
+  AuthenticatedPanelVeterinariaCobroRoute: typeof AuthenticatedPanelVeterinariaCobroRoute
   AuthenticatedPanelVeterinariaConsultasRoute: typeof AuthenticatedPanelVeterinariaConsultasRoute
   AuthenticatedPanelVeterinariaHospitalizacionRoute: typeof AuthenticatedPanelVeterinariaHospitalizacionRoute
   AuthenticatedPanelVeterinariaOrdenesRoute: typeof AuthenticatedPanelVeterinariaOrdenesRoute
@@ -983,6 +1004,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedPanelIndexRoute: AuthenticatedPanelIndexRoute,
   AuthenticatedPanelVeterinariaAgendaRoute:
     AuthenticatedPanelVeterinariaAgendaRoute,
+  AuthenticatedPanelVeterinariaCobroRoute:
+    AuthenticatedPanelVeterinariaCobroRoute,
   AuthenticatedPanelVeterinariaConsultasRoute:
     AuthenticatedPanelVeterinariaConsultasRoute,
   AuthenticatedPanelVeterinariaHospitalizacionRoute:
